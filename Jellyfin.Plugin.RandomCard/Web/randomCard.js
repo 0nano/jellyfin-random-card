@@ -21,6 +21,7 @@
             cardAria: 'Trouver un film ou une série au hasard',
             pageTitle: 'Trouver un média au hasard',
             back: 'Retour',
+            kindLabel: 'Type de média',
             kindAll: 'Films et séries',
             kindMovie: 'Films',
             kindSeries: 'Séries',
@@ -34,6 +35,7 @@
             noGenres: 'Aucun genre disponible.',
             findGenres: 'Trouver',
             similarHelp: 'Ajoutez des titres que vous avez aimés : la suggestion leur sera liée par les genres, les acteurs, les réalisateurs, les sociétés de production ou les thématiques.',
+            searchLabel: 'Rechercher un titre',
             searchPlaceholder: 'Rechercher un film ou une série…',
             noSearchResult: 'Aucun résultat.',
             selectedTitles: 'Titres aimés',
@@ -61,13 +63,16 @@
             reasonLinked: 'En lien avec',
             reasonFallback: 'Aucun lien trouvé : voici un titre au hasard.',
             reasonRandom: 'Tiré au sort parmi {0} titres.',
-            remove: 'Retirer'
+            remove: 'Retirer',
+            add: 'Ajouter',
+            suggestion: 'Suggestion'
         },
         en: {
             cardText: 'Random',
             cardAria: 'Find a random movie or series',
             pageTitle: 'Find a random media',
             back: 'Back',
+            kindLabel: 'Media type',
             kindAll: 'Movies and series',
             kindMovie: 'Movies',
             kindSeries: 'Series',
@@ -81,6 +86,7 @@
             noGenres: 'No genre available.',
             findGenres: 'Find',
             similarHelp: 'Add titles you liked: the suggestion will be linked to them by genres, actors, directors, production companies or themes.',
+            searchLabel: 'Search a title',
             searchPlaceholder: 'Search a movie or a series…',
             noSearchResult: 'No result.',
             selectedTitles: 'Liked titles',
@@ -108,7 +114,9 @@
             reasonLinked: 'Linked to',
             reasonFallback: 'No link found: here is a random title.',
             reasonRandom: 'Drawn among {0} titles.',
-            remove: 'Remove'
+            remove: 'Remove',
+            add: 'Add',
+            suggestion: 'Suggestion'
         }
     };
 
@@ -424,9 +432,59 @@
             className: cardClass.replace(/\bcard-withuserdata\b/g, '') + ' randomCard',
             'data-action': 'none'
         }, [el('div', { className: boxClass }, boxChildren)]);
-        card.removeAttribute('data-id');
+        // Themes size and style the library cards through these attributes
+        // (e.g. .overflowBackdropCard[data-type="CollectionFolder"] .cardPadder-overflowBackdrop).
+        if (sibling) {
+            ['data-type', 'data-isfolder'].forEach(function (name) {
+                if (sibling.hasAttribute(name)) {
+                    card.setAttribute(name, sibling.getAttribute(name));
+                }
+            });
+        }
         card.setAttribute(CARD_ATTR, 'card');
+        card.addEventListener('contextmenu', function (e) {
+            e.stopPropagation();
+        });
         return card;
+    }
+
+    /**
+     * Makes the card look exactly like its neighbours whatever the theme: same image ratio and,
+     * when the theme hides the library names, the text moves on the image like a library image.
+     */
+    function syncCard(card) {
+        var sibling = card.parentElement ? card.parentElement.querySelector(':scope > .card:not([' + CARD_ATTR + '])') : null;
+        var padder = card.querySelector('.cardPadder');
+        var siblingPadder = sibling ? sibling.querySelector('.cardPadder') : null;
+        if (!siblingPadder || !padder || !siblingPadder.offsetWidth) {
+            return;
+        }
+        padder.style.paddingBottom = '';
+        var ratio = siblingPadder.offsetHeight / siblingPadder.offsetWidth;
+        var own = padder.offsetWidth ? padder.offsetHeight / padder.offsetWidth : ratio;
+        if (ratio > 0 && Math.abs(ratio - own) > 0.005) {
+            padder.style.paddingBottom = (ratio * 100).toFixed(3) + '%';
+        }
+
+        var siblingText = sibling.querySelector('.cardText');
+        var footer = card.querySelector('.cardText');
+        var footerHidden = !siblingText || getComputedStyle(siblingText).display === 'none';
+        if (footer) {
+            footer.style.display = footerHidden ? 'none' : '';
+        }
+        var overlay = card.querySelector('.randomCard-overlay');
+        var label = overlay ? overlay.querySelector('.randomCard-label') : null;
+        var settings = state.settings;
+        var wantsLabel = footerHidden && !!footer && settings && showsText(settings);
+        if (wantsLabel && !label) {
+            overlay.appendChild(el('span', { className: 'randomCard-label', text: cardLabel(settings) }));
+        } else if (!wantsLabel && label && footer) {
+            label.remove();
+        }
+    }
+
+    function syncCards() {
+        Array.prototype.forEach.call(document.querySelectorAll('.card[' + CARD_ATTR + ']'), syncCard);
     }
 
     function insertCard(container, settings, image) {
@@ -452,6 +510,7 @@
         if (!getApiClient()) {
             return;
         }
+        syncCards();
         var containers = findMyMediaContainers().filter(function (container) {
             return !container.querySelector(':scope > [' + CARD_ATTR + ']');
         });
@@ -469,6 +528,9 @@
                         insertCard(container, settings, image);
                     }
                 });
+                // Once laid out (and again when lazy images / theme styles are applied).
+                requestAnimationFrame(syncCards);
+                setTimeout(syncCards, 1000);
             });
         }).catch(function (err) {
             console.warn('[RandomCard] cannot add the card', err);
@@ -484,23 +546,19 @@
     }
 
     // ------------------------------------------------------------------ page
+    // The page follows the jellyfin-web page model: a ".page.libraryPage" shown in place of the
+    // home page (the Jellyfin header stays visible), "emby-tabs" tabs, ".verticalSection" sections,
+    // emby-select / emby-checkbox / emby-input controls, cards built like cardBuilder's and a
+    // result laid out like the details page (itemMiscInfo, detailsGroupItem, detailButton).
 
-    function pageBackground() {
-        var candidates = [document.querySelector('.skinBody'), document.body, document.documentElement];
-        for (var i = 0; i < candidates.length; i++) {
-            if (!candidates[i]) {
-                continue;
-            }
-            var color = getComputedStyle(candidates[i]).backgroundColor;
-            if (color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)') {
-                return color;
-            }
-        }
-        return '#101010';
+    function icon(name, className) {
+        return el('span', { className: 'material-icons ' + name + (className ? ' ' + className : ''), 'aria-hidden': 'true' });
     }
 
-    function checkbox(id, label, checked) {
-        var input = el('input', { type: 'checkbox', id: id, className: 'emby-checkbox' });
+    function checkbox(id, label, checked, attrs) {
+        var inputAttrs = { type: 'checkbox', id: id, className: 'emby-checkbox' };
+        Object.keys(attrs || {}).forEach(function (k) { inputAttrs[k] = attrs[k]; });
+        var input = el('input', inputAttrs);
         input.checked = !!checked;
         return el('label', { className: 'emby-checkbox-label randomCard-checkbox', 'for': id }, [
             input,
@@ -512,26 +570,123 @@
         ]);
     }
 
-    function button(text, className, onClick, attrs) {
+    function button(text, className, onClick, attrs, iconName) {
         var all = { type: 'button', className: 'emby-button ' + (className || 'raised'), onclick: onClick };
         Object.keys(attrs || {}).forEach(function (k) { all[k] = attrs[k]; });
-        return el('button', all, [el('span', { text: text })]);
+        return el('button', all, [iconName ? icon(iconName) : null, el('span', { text: text })]);
     }
 
-    function closePage() {
-        if (!state.page) {
-            return;
+    function select(id, label, options, onChange) {
+        var input = el('select', { id: id, className: 'emby-select-withcolor emby-select', onchange: onChange },
+            options.map(function (option) { return el('option', { value: option[0], text: option[1] }); }));
+        return el('div', { className: 'selectContainer' }, [
+            el('label', { className: 'selectLabel', 'for': id, text: label }),
+            input,
+            el('div', { className: 'selectArrowContainer' }, [
+                el('div', { style: 'visibility:hidden;display:none;', text: '0' }),
+                icon('keyboard_arrow_down', 'selectArrow')
+            ])
+        ]);
+    }
+
+    function section(title, children, className) {
+        return el('div', { className: 'verticalSection ' + (className || '') }, [
+            title ? el('div', { className: 'sectionTitleContainer' }, [el('h2', { className: 'sectionTitle', text: title })]) : null
+        ].concat(children));
+    }
+
+    /** A card built like jellyfin-web's cardBuilder ("portrait" shape). */
+    function itemCard(item, options) {
+        var imageContainer = el('a', {
+            href: '#',
+            className: 'cardImageContainer coveredImage cardContent',
+            'aria-label': item.Name,
+            onclick: function (e) {
+                e.preventDefault();
+                options.onClick(item);
+            }
+        });
+        if (item.HasPrimary !== false) {
+            imageContainer.style.backgroundImage = 'url("' + imageUrl(item.ItemId, 'Primary', 400) + '")';
+        } else {
+            imageContainer.appendChild(icon(item.Kind === 'Series' ? 'tv' : 'movie', 'cardImageIcon'));
         }
+        var scalable = el('div', { className: 'cardScalable' }, [
+            el('div', { className: 'cardPadder cardPadder-portrait' }),
+            imageContainer
+        ]);
+        if (options.overlayIcon) {
+            scalable.appendChild(el('div', { className: 'cardOverlayContainer randomCard-cardOverlay' }, [
+                el('button', {
+                    type: 'button',
+                    className: 'cardOverlayButton cardOverlayButton-hover paper-icon-button-light',
+                    title: options.overlayTitle,
+                    'aria-label': options.overlayTitle,
+                    onclick: function (e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        options.onClick(item);
+                    }
+                }, [icon(options.overlayIcon, 'cardOverlayButtonIcon cardOverlayButtonIcon-hover')])
+            ]));
+        }
+        var secondary = [item.Year, item.Kind === 'Series' ? t('series') : t('movie')].filter(Boolean).join(' • ');
+        return el('div', {
+            className: 'card portraitCard card-hoverable ' + (options.className || ''),
+            'data-item-id': item.ItemId
+        }, [el('div', { className: 'cardBox cardBox-bottompadded' }, [
+            scalable,
+            el('div', { className: 'cardText cardTextCentered cardText-first' }, [el('bdi', { text: item.Name })]),
+            el('div', { className: 'cardText cardTextCentered cardText-secondary' }, [el('bdi', { text: secondary })])
+        ])]);
+    }
+
+    function onPopState() {
+        closePage({ fromHistory: true });
+    }
+
+    function onHashChange() {
+        closePage({ fromHistory: true });
+    }
+
+    /**
+     * Closes the page. Returns a promise resolved once the history entry added by openPage is gone.
+     */
+    function closePage(options) {
         var page = state.page;
+        if (!page) {
+            return Promise.resolve();
+        }
         state.page = null;
         document.removeEventListener('keydown', page.onKeyDown, true);
-        window.removeEventListener('hashchange', closePage);
-        window.removeEventListener('popstate', closePage);
+        window.removeEventListener('hashchange', onHashChange);
+        window.removeEventListener('popstate', onPopState);
         page.root.remove();
         document.documentElement.classList.remove('randomCardPage-open');
-        if (page.opener && document.body.contains(page.opener)) {
-            page.opener.focus();
+        if (page.hiddenPage) {
+            page.hiddenPage.classList.remove('randomCard-hiddenPage');
         }
+        window.scrollTo(0, page.scrollY || 0);
+        if (page.opener && document.body.contains(page.opener) && page.opener.focus) {
+            page.opener.focus({ preventScroll: true });
+        }
+        if (options && options.fromHistory || !page.pushedState || !history.state || !history.state.randomCardPage) {
+            return Promise.resolve();
+        }
+        // Remove the history entry of the page, as the browser "back" button would.
+        return new Promise(function (resolve) {
+            var done = false;
+            function finish() {
+                if (!done) {
+                    done = true;
+                    window.removeEventListener('popstate', finish);
+                    resolve();
+                }
+            }
+            window.addEventListener('popstate', finish);
+            setTimeout(finish, 500);
+            history.back();
+        });
     }
 
     function openPage() {
@@ -546,25 +701,13 @@
         var page = {
             kind: 'All',
             tab: null,
-            genres: [],
             selectedGenres: {},
             seeds: [],
             lastRequest: null,
             excluded: [],
-            opener: document.activeElement
+            opener: document.activeElement,
+            scrollY: window.scrollY
         };
-
-        var excludePlayed = checkbox('randomCardExcludePlayed', t('excludePlayed'), settings.ExcludePlayedByDefault);
-        var kindButtons = el('div', { className: 'randomCard-segmented', role: 'radiogroup' });
-        [['All', 'kindAll'], ['Movie', 'kindMovie'], ['Series', 'kindSeries']].forEach(function (pair) {
-            kindButtons.appendChild(button(t(pair[1]), 'raised randomCard-kind', function () {
-                setKind(pair[0]);
-            }, { 'data-kind': pair[0], role: 'radio' }));
-        });
-
-        var tabs = el('div', { className: 'randomCard-tabs', role: 'tablist' });
-        var panels = el('div', { className: 'randomCard-panels' });
-        var result = el('div', { className: 'randomCard-result', 'aria-live': 'polite' });
 
         var modes = [];
         if (settings.EnableGenresMode !== false) {
@@ -580,10 +723,19 @@
             modes.push({ id: 'random', label: t('tabRandom'), build: buildRandomPanel });
         }
 
+        var slider = el('div', { className: 'emby-tabs-slider', role: 'tablist' });
+        var tabs = el('div', { className: 'emby-tabs sectionTabs randomCard-tabs focuscontainer-x' }, [slider]);
+        var panels = el('div', { className: 'randomCard-panels' });
+        var result = el('div', { className: 'randomCard-result', 'aria-live': 'polite' });
+
         modes.forEach(function (mode) {
-            tabs.appendChild(button(mode.label, 'randomCard-tab', function () {
-                selectTab(mode.id);
-            }, { 'data-tab': mode.id, role: 'tab' }));
+            slider.appendChild(el('button', {
+                type: 'button',
+                className: 'emby-tab-button emby-button randomCard-tab',
+                'data-tab': mode.id,
+                role: 'tab',
+                onclick: function () { selectTab(mode.id); }
+            }, [el('div', { className: 'emby-button-foreground', text: mode.label })]));
             var panel = el('div', { className: 'randomCard-panel hide', 'data-panel': mode.id, role: 'tabpanel' });
             mode.build(panel);
             panels.appendChild(panel);
@@ -594,32 +746,38 @@
             className: 'paper-icon-button-light headerButton randomCard-back',
             title: t('back'),
             'aria-label': t('back'),
-            onclick: closePage
-        }, [el('span', { className: 'material-icons arrow_back', 'aria-hidden': 'true' })]);
+            onclick: function () { closePage(); }
+        }, [icon('arrow_back')]);
+
+        var filters = el('div', { className: 'verticalSection randomCard-filters' }, [
+            select('randomCardKind', t('kindLabel'), [['All', t('kindAll')], ['Movie', t('kindMovie')], ['Series', t('kindSeries')]], function (e) {
+                setKind(e.target.value);
+            }),
+            checkbox('randomCardExcludePlayed', t('excludePlayed'), settings.ExcludePlayedByDefault)
+        ]);
 
         var root = el('div', {
-            className: 'randomCardPage',
-            role: 'dialog',
-            'aria-modal': 'true',
+            id: 'randomCardPage',
+            className: 'page libraryPage randomCardPage',
+            'data-role': 'page',
             'aria-labelledby': 'randomCardPageTitle'
         }, [
-            el('div', { className: 'randomCardPage-header' }, [
+            el('div', { className: 'randomCardPage-header padded-left padded-right' }, [
                 backButton,
-                el('h1', { id: 'randomCardPageTitle', className: 'pageTitle randomCardPage-title', text: t('pageTitle') })
+                el('h1', { id: 'randomCardPageTitle', className: 'randomCardPage-title', text: t('pageTitle') })
             ]),
-            el('div', { className: 'randomCardPage-content padded-left padded-right' }, [
-                el('div', { className: 'randomCard-filters' }, [kindButtons, excludePlayed]),
-                tabs,
+            modes.length > 1 ? tabs : null,
+            el('div', { className: 'randomCardPage-content padded-left padded-right padded-bottom-page' }, [
+                filters,
                 panels,
                 result
             ])
         ]);
-        root.style.backgroundColor = pageBackground();
 
         page.root = root;
         page.result = result;
         page.onKeyDown = function (e) {
-            if (e.key === 'Escape' || e.key === 'Backspace' && e.target === document.body) {
+            if (e.key === 'Escape' && !document.querySelector('.dialogContainer')) {
                 e.preventDefault();
                 e.stopPropagation();
                 closePage();
@@ -627,17 +785,36 @@
         };
         state.page = page;
 
-        document.body.appendChild(root);
+        // Shown in place of the current page, like a page of the Jellyfin router.
+        var current = page.opener && page.opener.closest ? page.opener.closest('.page') : null;
+        current = current || document.querySelector('.mainAnimatedPage:not(.hide)');
+        if (current && current.parentNode) {
+            current.parentNode.insertBefore(root, current.nextSibling);
+            current.classList.add('randomCard-hiddenPage');
+            page.hiddenPage = current;
+        } else {
+            root.classList.add('randomCardPage-standalone');
+            document.body.appendChild(root);
+        }
         document.documentElement.classList.add('randomCardPage-open');
+        window.scrollTo(0, 0);
+
+        // A history entry, so that the "back" button of the browser / phone closes the page.
+        try {
+            history.pushState({ randomCardPage: true }, '', window.location.href);
+            page.pushedState = true;
+        } catch (err) {
+            page.pushedState = false;
+        }
         document.addEventListener('keydown', page.onKeyDown, true);
-        window.addEventListener('hashchange', closePage);
-        window.addEventListener('popstate', closePage);
+        window.addEventListener('hashchange', onHashChange);
+        window.addEventListener('popstate', onPopState);
 
         setKind('All');
         if (modes.length) {
             selectTab(modes[0].id);
         }
-        backButton.focus();
+        backButton.focus({ preventScroll: true });
 
         // Refresh settings in background (the page may have been opened before they were loaded).
         loadSettings().catch(function () { /* ignored */ });
@@ -651,21 +828,21 @@
 
         function setKind(kind) {
             page.kind = kind;
-            Array.prototype.forEach.call(kindButtons.querySelectorAll('[data-kind]'), function (b) {
-                var active = b.getAttribute('data-kind') === kind;
-                b.classList.toggle('button-submit', active);
-                b.setAttribute('aria-checked', active ? 'true' : 'false');
-            });
+            root.querySelector('#randomCardKind').value = kind;
             if (page.tab === 'genres') {
                 loadGenres();
             }
         }
 
         function selectTab(id) {
+            if (page.tab !== id) {
+                result.innerHTML = '';
+                page.lastRequest = null;
+            }
             page.tab = id;
-            Array.prototype.forEach.call(tabs.querySelectorAll('[data-tab]'), function (b) {
+            Array.prototype.forEach.call(slider.querySelectorAll('[data-tab]'), function (b) {
                 var active = b.getAttribute('data-tab') === id;
-                b.classList.toggle('randomCard-tab-active', active);
+                b.classList.toggle('emby-tab-button-active', active);
                 b.setAttribute('aria-selected', active ? 'true' : 'false');
             });
             Array.prototype.forEach.call(panels.querySelectorAll('[data-panel]'), function (p) {
@@ -678,7 +855,7 @@
 
         function message(text, className) {
             result.innerHTML = '';
-            result.appendChild(el('p', { className: 'randomCard-message ' + (className || ''), text: text }));
+            result.appendChild(section(null, [el('p', { className: 'fieldDescription randomCard-message ' + (className || ''), text: text })]));
         }
 
         function suggest(body, keepExcluded) {
@@ -702,31 +879,48 @@
             });
         }
 
+        function openDetails(item) {
+            var client = getApiClient();
+            var hash = '#/details?id=' + encodeURIComponent(item.ItemId) + (client ? '&serverId=' + encodeURIComponent(client.serverId()) : '');
+            closePage().then(function () {
+                window.location.hash = hash;
+            });
+        }
+
         function renderResult(item) {
             result.innerHTML = '';
-            var meta = [];
-            meta.push(item.Kind === 'Series' ? t('series') : t('movie'));
+            var misc = el('div', { className: 'itemMiscInfo itemMiscInfo-primary randomCard-resultMeta' });
+            function miscItem(text, iconName) {
+                misc.appendChild(el('div', { className: 'mediaInfoItem' }, [iconName ? icon(iconName, 'randomCard-starIcon') : null, text]));
+            }
+            miscItem(item.Kind === 'Series' ? t('series') : t('movie'));
             if (item.Year) {
-                meta.push(String(item.Year));
+                miscItem(String(item.Year));
             }
             if (item.CommunityRating) {
-                meta.push('★ ' + Number(item.CommunityRating).toFixed(1));
+                miscItem(Number(item.CommunityRating).toFixed(1), 'star');
             }
             if (item.Played) {
-                meta.push(t('played'));
+                miscItem(t('played'));
             }
 
-            var reasons = el('ul', { className: 'randomCard-reasons' });
+            var reasons = el('div', { className: 'itemDetailsGroup randomCard-reasons' });
             function reason(label, values) {
                 if (values && values.length) {
-                    reasons.appendChild(el('li', {}, [el('strong', { text: label + ' : ' }), values.slice(0, 5).join(', ')]));
+                    reasons.appendChild(el('div', { className: 'detailsGroupItem randomCard-reason' }, [
+                        el('div', { className: 'label', text: label }),
+                        el('div', { className: 'content', text: values.slice(0, 5).join(', ') })
+                    ]));
                 }
             }
+            function note(text) {
+                reasons.appendChild(el('div', { className: 'randomCard-reason randomCard-reasonNote', text: text }));
+            }
             if (item.IsFallback) {
-                reasons.appendChild(el('li', { text: t('reasonFallback') }));
+                note(t('reasonFallback'));
             } else if (item.Mode === 'Random' || item.Mode === 'Genres') {
                 reason(t('reasonGenres'), item.SharedGenres);
-                reasons.appendChild(el('li', { text: t('reasonRandom', item.CandidateCount) }));
+                note(t('reasonRandom', item.CandidateCount));
             } else {
                 reason(t('reasonLinked'), item.LinkedTo);
                 reason(t('reasonGenres'), item.SharedGenres);
@@ -736,61 +930,79 @@
                 reason(t('reasonTags'), item.SharedTags);
             }
 
-            var art = el('div', { className: 'randomCard-resultArt' });
-            art.style.backgroundImage = 'url("' + imageUrl(item.ItemId, item.HasBackdrop ? 'Backdrop' : 'Primary', 1280) + '")';
-            if (item.HasLogo) {
-                art.appendChild(el('img', { className: 'randomCard-resultLogo', src: imageUrl(item.ItemId, 'Logo', 500), alt: '' }));
+            function detailButton(label, iconName, className, onClick) {
+                return el('button', {
+                    type: 'button',
+                    className: 'button-flat detailButton emby-button ' + className,
+                    title: label,
+                    'aria-label': label,
+                    onclick: onClick
+                }, [el('div', { className: 'detailButton-content' }, [icon(iconName, 'detailButton-icon')]),
+                    el('span', { className: 'randomCard-detailButtonText', text: label })]);
             }
 
-            var client = getApiClient();
-            var detailsHash = '#/details?id=' + encodeURIComponent(item.ItemId) + (client ? '&serverId=' + encodeURIComponent(client.serverId()) : '');
+            var backdrop = el('div', { className: 'randomCard-resultBackdrop', 'aria-hidden': 'true' });
+            if (item.HasBackdrop) {
+                backdrop.style.backgroundImage = 'url("' + imageUrl(item.ItemId, 'Backdrop', 1280) + '")';
+            }
 
-            result.appendChild(el('div', { className: 'randomCard-resultCard', 'data-item-id': item.ItemId }, [
-                art,
-                el('div', { className: 'randomCard-resultInfo' }, [
-                    el('h2', { className: 'randomCard-resultTitle', text: item.Name }),
-                    el('div', { className: 'randomCard-resultMeta', text: meta.join(' • ') }),
-                    item.Genres && item.Genres.length ? el('div', { className: 'randomCard-resultGenres', text: item.Genres.join(', ') }) : null,
-                    reasons,
-                    item.Overview ? el('p', { className: 'randomCard-resultOverview', text: item.Overview }) : null,
-                    el('div', { className: 'randomCard-resultActions' }, [
-                        button(t('openDetails'), 'raised button-submit randomCard-open', function () {
-                            closePage();
-                            window.location.hash = detailsHash;
-                        }),
-                        button(t('another'), 'raised randomCard-another', function () {
-                            if (page.lastRequest) {
-                                suggest(page.lastRequest, true);
-                            }
-                        })
+            var poster = itemCard({ ItemId: item.ItemId, Name: item.Name, Kind: item.Kind, Year: item.Year, HasPrimary: item.HasPrimary },
+                { className: 'randomCard-resultPoster', onClick: openDetails });
+
+            result.appendChild(section(t('suggestion'), [
+                el('div', { className: 'randomCard-resultCard', 'data-item-id': item.ItemId }, [
+                    backdrop,
+                    poster,
+                    el('div', { className: 'randomCard-resultInfo' }, [
+                        el('h2', { className: 'itemName randomCard-resultTitle', text: item.Name }),
+                        misc,
+                        item.Genres && item.Genres.length ? el('div', { className: 'itemMiscInfo randomCard-resultGenres', text: item.Genres.join(', ') }) : null,
+                        el('div', { className: 'mainDetailButtons randomCard-resultActions' }, [
+                            detailButton(t('openDetails'), 'info_outline', 'randomCard-open', function () { openDetails(item); }),
+                            detailButton(t('another'), 'shuffle', 'randomCard-another', function () {
+                                if (page.lastRequest) {
+                                    suggest(page.lastRequest, true);
+                                }
+                            })
+                        ]),
+                        item.Overview ? el('p', { className: 'overview randomCard-resultOverview', text: item.Overview }) : null,
+                        reasons
                     ])
                 ])
-            ]));
+            ], 'randomCard-resultSection'));
+            if (result.scrollIntoView && result.getBoundingClientRect().top > window.innerHeight * 0.6) {
+                result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         }
 
         // ---------------------------------------------------------- genres
 
         function buildGenresPanel(panel) {
-            panel.appendChild(el('p', { className: 'fieldDescription', text: t('genresHelp') }));
-            panel.appendChild(el('div', { className: 'randomCard-chips randomCard-genres' }));
-            panel.appendChild(checkbox('randomCardMatchAll', t('matchAllGenres'), false));
-            panel.appendChild(button(t('findGenres'), 'raised button-submit randomCard-go', function () {
-                var genres = Object.keys(page.selectedGenres).filter(function (g) { return page.selectedGenres[g]; });
-                if (!genres.length) {
-                    message(t('selectGenre'));
-                    return;
-                }
-                suggest({
-                    Mode: 'Genres',
-                    Kind: page.kind,
-                    Genres: genres,
-                    MatchAllGenres: root.querySelector('#randomCardMatchAll').checked
-                });
-            }, { 'data-action': 'genres' }));
+            panel.appendChild(section(t('tabGenres'), [
+                el('p', { className: 'fieldDescription', text: t('genresHelp') }),
+                el('div', { className: 'checkboxList randomCard-genres' }),
+                el('div', { className: 'randomCard-options' }, [checkbox('randomCardMatchAll', t('matchAllGenres'), false)]),
+                button(t('findGenres'), 'raised button-submit randomCard-go', function () {
+                    var genres = Object.keys(page.selectedGenres).filter(function (g) { return page.selectedGenres[g]; });
+                    if (!genres.length) {
+                        message(t('selectGenre'));
+                        return;
+                    }
+                    suggest({
+                        Mode: 'Genres',
+                        Kind: page.kind,
+                        Genres: genres,
+                        MatchAllGenres: root.querySelector('#randomCardMatchAll').checked
+                    });
+                }, { 'data-action': 'genres' }, 'search')
+            ]));
         }
 
         function loadGenres() {
             var holder = root.querySelector('.randomCard-genres');
+            if (!holder) {
+                return;
+            }
             var kind = page.kind;
             request('GET', 'RandomCard/Genres', { kind: kind }).then(function (genres) {
                 if (kind !== page.kind) {
@@ -806,36 +1018,37 @@
                     }
                 });
                 if (!genres || !genres.length) {
-                    holder.appendChild(el('p', { className: 'randomCard-message', text: t('noGenres') }));
+                    holder.appendChild(el('p', { className: 'fieldDescription randomCard-message', text: t('noGenres') }));
                     return;
                 }
-                genres.forEach(function (genre) {
+                genres.forEach(function (genre, index) {
                     var count = kind === 'Movie' ? genre.MovieCount : kind === 'Series' ? genre.SeriesCount : genre.MovieCount + genre.SeriesCount;
-                    var chip = button(genre.Name + ' (' + count + ')', 'randomCard-chip', function () {
-                        page.selectedGenres[genre.Name] = !page.selectedGenres[genre.Name];
-                        chip.classList.toggle('randomCard-chip-active', !!page.selectedGenres[genre.Name]);
-                        chip.setAttribute('aria-pressed', page.selectedGenres[genre.Name] ? 'true' : 'false');
-                    }, { 'data-genre': genre.Name, 'aria-pressed': page.selectedGenres[genre.Name] ? 'true' : 'false' });
-                    chip.classList.toggle('randomCard-chip-active', !!page.selectedGenres[genre.Name]);
-                    holder.appendChild(chip);
+                    var item = checkbox('randomCardGenre' + index, genre.Name, !!page.selectedGenres[genre.Name], { 'data-genre': genre.Name });
+                    item.classList.add('randomCard-genre');
+                    item.querySelector('.checkboxLabel').appendChild(el('span', { className: 'secondaryText randomCard-count', text: ' (' + count + ')' }));
+                    item.querySelector('input').addEventListener('change', function (e) {
+                        page.selectedGenres[genre.Name] = e.target.checked;
+                    });
+                    holder.appendChild(item);
                 });
             }).catch(function () {
                 holder.innerHTML = '';
-                holder.appendChild(el('p', { className: 'randomCard-message randomCard-error', text: t('error') }));
+                holder.appendChild(el('p', { className: 'fieldDescription randomCard-message randomCard-error', text: t('error') }));
             });
         }
 
         // --------------------------------------------------------- similar
 
         function buildSimilarPanel(panel) {
-            var results = el('div', { className: 'randomCard-searchResults' });
-            var selected = el('div', { className: 'randomCard-chips randomCard-seeds' });
+            var results = el('div', { className: 'itemsContainer vertical-wrap randomCard-searchResults' });
+            var selected = el('div', { className: 'itemsContainer vertical-wrap randomCard-seeds' });
+            var selectedSection = section(t('selectedTitles'), [selected], 'randomCard-seedsSection hide');
             var timer = null;
             var input = el('input', {
                 type: 'search',
+                id: 'randomCardSearch',
                 className: 'emby-input randomCard-search',
                 placeholder: t('searchPlaceholder'),
-                'aria-label': t('searchPlaceholder'),
                 autocomplete: 'off'
             });
             input.addEventListener('input', function () {
@@ -855,14 +1068,16 @@
                     }
                     results.innerHTML = '';
                     if (!items || !items.length) {
-                        results.appendChild(el('p', { className: 'randomCard-message', text: t('noSearchResult') }));
+                        results.appendChild(el('p', { className: 'fieldDescription randomCard-message', text: t('noSearchResult') }));
                         return;
                     }
-                    items.forEach(function (item) {
-                        var text = item.Name + (item.Year ? ' (' + item.Year + ')' : '') + ' • ' + (item.Kind === 'Series' ? t('series') : t('movie'));
-                        results.appendChild(button(text, 'randomCard-searchResult', function () {
-                            addSeed(item);
-                        }, { 'data-item-id': item.ItemId }));
+                    items.slice(0, 12).forEach(function (item) {
+                        results.appendChild(itemCard(item, {
+                            className: 'randomCard-searchResult',
+                            overlayIcon: 'add',
+                            overlayTitle: t('add'),
+                            onClick: addSeed
+                        }));
                     });
                 }).catch(function () {
                     results.innerHTML = '';
@@ -882,20 +1097,29 @@
 
             function renderSeeds() {
                 selected.innerHTML = '';
+                selectedSection.classList.toggle('hide', !page.seeds.length);
                 page.seeds.forEach(function (item) {
-                    var chip = button(item.Name + ' ×', 'randomCard-chip randomCard-chip-active randomCard-seed', function () {
-                        page.seeds = page.seeds.filter(function (s) { return s.ItemId !== item.ItemId; });
-                        renderSeeds();
-                    }, { title: t('remove'), 'data-item-id': item.ItemId });
-                    selected.appendChild(chip);
+                    selected.appendChild(itemCard(item, {
+                        className: 'randomCard-seed',
+                        overlayIcon: 'close',
+                        overlayTitle: t('remove'),
+                        onClick: function () {
+                            page.seeds = page.seeds.filter(function (s) { return s.ItemId !== item.ItemId; });
+                            renderSeeds();
+                        }
+                    }));
                 });
             }
 
-            panel.appendChild(el('p', { className: 'fieldDescription', text: t('similarHelp') }));
-            panel.appendChild(el('div', { className: 'inputContainer randomCard-searchContainer' }, [input]));
-            panel.appendChild(results);
-            panel.appendChild(el('h3', { className: 'randomCard-subtitle', text: t('selectedTitles') }));
-            panel.appendChild(selected);
+            panel.appendChild(section(t('tabSimilar'), [
+                el('p', { className: 'fieldDescription', text: t('similarHelp') }),
+                el('div', { className: 'inputContainer randomCard-searchContainer' }, [
+                    el('label', { className: 'inputLabel inputLabelUnfocused', 'for': 'randomCardSearch', text: t('searchLabel') }),
+                    input
+                ]),
+                results
+            ]));
+            panel.appendChild(selectedSection);
             panel.appendChild(button(t('findSimilar'), 'raised button-submit randomCard-go', function () {
                 if (!page.seeds.length) {
                     message(t('selectSeed'));
@@ -906,30 +1130,34 @@
                     Kind: page.kind,
                     SeedItemIds: page.seeds.map(function (s) { return s.ItemId; })
                 });
-            }, { 'data-action': 'similar' }));
+            }, { 'data-action': 'similar' }, 'search'));
         }
 
         // ----------------------------------------------------- recommended
 
         function buildRecommendedPanel(panel) {
-            panel.appendChild(el('p', { className: 'fieldDescription', text: t('recommendedHelp') }));
-            panel.appendChild(el('div', { className: 'randomCard-actions' }, [
-                button(t('recommendMovie'), 'raised button-submit randomCard-go', function () {
-                    suggest({ Mode: 'Recommended', Kind: 'Movie' });
-                }, { 'data-action': 'recommend-movie' }),
-                button(t('recommendSeries'), 'raised button-submit randomCard-go', function () {
-                    suggest({ Mode: 'Recommended', Kind: 'Series' });
-                }, { 'data-action': 'recommend-series' })
+            panel.appendChild(section(t('tabRecommended'), [
+                el('p', { className: 'fieldDescription', text: t('recommendedHelp') }),
+                el('div', { className: 'randomCard-actions' }, [
+                    button(t('recommendMovie'), 'raised button-submit randomCard-go', function () {
+                        suggest({ Mode: 'Recommended', Kind: 'Movie' });
+                    }, { 'data-action': 'recommend-movie' }, 'movie'),
+                    button(t('recommendSeries'), 'raised button-submit randomCard-go', function () {
+                        suggest({ Mode: 'Recommended', Kind: 'Series' });
+                    }, { 'data-action': 'recommend-series' }, 'tv')
+                ])
             ]));
         }
 
         // ---------------------------------------------------------- random
 
         function buildRandomPanel(panel) {
-            panel.appendChild(el('p', { className: 'fieldDescription', text: t('randomHelp') }));
-            panel.appendChild(button(t('randomButton'), 'raised button-submit randomCard-go randomCard-big', function () {
-                suggest({ Mode: 'Random', Kind: page.kind });
-            }, { 'data-action': 'random' }));
+            panel.appendChild(section(t('tabRandom'), [
+                el('p', { className: 'fieldDescription', text: t('randomHelp') }),
+                button(t('randomButton'), 'raised button-submit randomCard-go', function () {
+                    suggest({ Mode: 'Random', Kind: page.kind });
+                }, { 'data-action': 'random' }, 'shuffle')
+            ]));
         }
     }
 
@@ -946,6 +1174,18 @@
         });
         observer.observe(document.body, { childList: true, subtree: true });
         window.addEventListener('hashchange', scheduleRefresh);
+        window.addEventListener('resize', function () {
+            requestAnimationFrame(syncCards);
+        });
+        // Themes (custom CSS of the branding settings) can be loaded after the card was added.
+        new MutationObserver(function () {
+            requestAnimationFrame(syncCards);
+        }).observe(document.head, { childList: true });
+        document.addEventListener('load', function (e) {
+            if (e.target && e.target.tagName === 'LINK') {
+                requestAnimationFrame(syncCards);
+            }
+        }, true);
         document.addEventListener('viewshow', scheduleRefresh, true);
         scheduleRefresh();
     }

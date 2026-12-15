@@ -71,12 +71,31 @@ export async function readResult(page) {
         if (!card) {
             return { message: document.querySelector('.randomCard-message').textContent };
         }
+        // Text of a node without the material icon ligatures.
+        const text = (node) => Array.from(node.childNodes)
+            .filter((child) => !(child.classList && child.classList.contains('material-icons')))
+            .map((child) => child.textContent).join('').trim();
         return {
             id: card.getAttribute('data-item-id'),
             title: card.querySelector('.randomCard-resultTitle').textContent,
-            meta: card.querySelector('.randomCard-resultMeta').textContent,
+            meta: Array.from(card.querySelectorAll('.randomCard-resultMeta .mediaInfoItem')).map(text).join(' • '),
             genres: (card.querySelector('.randomCard-resultGenres') || { textContent: '' }).textContent,
-            reasons: Array.from(card.querySelectorAll('.randomCard-reasons li')).map((li) => li.textContent)
+            reasons: Array.from(card.querySelectorAll('.randomCard-reason')).map((reason) => {
+                const label = reason.querySelector('.label');
+                return label ? `${label.textContent} : ${reason.querySelector('.content').textContent}` : reason.textContent;
+            })
         };
     });
+}
+
+/** Ticks or unticks a genre of the "genres" mode. */
+export async function setGenre(page, genre, checked) {
+    const id = await page.getAttribute(`.randomCard-genres input[data-genre="${genre}"]`, 'id');
+    await setCheckbox(page, id, checked);
+}
+
+/** Adds a liked title in the "similar" mode. */
+export async function addSeed(page, term, title) {
+    await page.fill('#randomCardSearch', term);
+    await page.locator('.randomCard-searchResult', { hasText: title }).locator('.cardImageContainer').click();
 }

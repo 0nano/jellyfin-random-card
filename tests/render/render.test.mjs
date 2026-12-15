@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepareMedia, startServer, stopServer } from './lib/server.mjs';
-import { chromium, goHome, openSession, readResult, screenshot, setCheckbox } from './lib/browser.mjs';
+import { addSeed, chromium, goHome, openSession, readResult, screenshot, setCheckbox, setGenre } from './lib/browser.mjs';
 
 const PLUGIN_ID = '4b29818b-39e3-4ba4-828a-cc1e8075f8b4';
 const HSS_ID = 'b8298e01-2697-407a-b44d-aa8dc795e850';
@@ -117,31 +117,72 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
         await screenshot(page, 'vanilla-home');
     });
 
-    test('a click on the card opens the page above the Jellyfin header', async () => {
+    test('the card keeps the size of the library cards with a theme (ElegantFin-like rules)', async () => {
         const { page } = session;
-        await openRandomPage(page);
-        const layout = await page.evaluate(() => {
-            const title = document.querySelector('.randomCardPage-title').getBoundingClientRect();
-            const top = document.elementFromPoint(title.left + 10, title.top + title.height / 2);
+        // Themes such as ElegantFin resize the library cards through their attributes and hide their names.
+        await page.addStyleTag({ content: '.overflowBackdropCard[data-type="CollectionFolder"] .cardPadder-overflowBackdrop { padding-bottom: 50%; }'
+            + ' .overflowBackdropCard[data-type="CollectionFolder"] .cardText-first { display: none; }' });
+        await page.waitForFunction(() => {
+            const card = document.querySelector('[data-random-card] .cardScalable').getBoundingClientRect();
+            const library = document.querySelector('.section0 .card:not([data-random-card]) .cardScalable').getBoundingClientRect();
+            return Math.round(card.height) === Math.round(library.height) && !!document.querySelector('[data-random-card] .randomCard-label');
+        }, null, { timeout: 5000 });
+        const card = await page.evaluate(() => {
+            const node = document.querySelector('[data-random-card]');
+            const library = node.parentElement.querySelector('.card:not([data-random-card])');
             return {
-                onTop: !!top.closest('.randomCardPage'),
-                tabs: Array.from(document.querySelectorAll('.randomCard-tab')).map((t) => t.textContent),
-                kinds: Array.from(document.querySelectorAll('.randomCard-kind')).map((t) => t.textContent)
+                height: Math.round(node.getBoundingClientRect().height) === Math.round(library.getBoundingClientRect().height),
+                footerHidden: getComputedStyle(node.querySelector('.cardText')).display === 'none',
+                label: node.querySelector('.randomCard-overlay .randomCard-label')?.textContent
             };
         });
-        assert.ok(layout.onTop, 'the page title is not hidden by the Jellyfin header');
-        assert.deepEqual(layout.tabs, ['Par genres', 'Selon mes coups de cœur', 'Pour moi', '100 % aléatoire']);
-        assert.deepEqual(layout.kinds, ['Films et séries', 'Films', 'Séries']);
-        await page.waitForSelector('.randomCard-genres .randomCard-chip');
+        assert.deepEqual(card, { height: true, footerHidden: true, label: 'Aléatoire' });
+        await screenshot(page, 'vanilla-home-theme');
+        await goHome(page, server.baseUrl);
+        await waitForCard(page);
+    });
+
+    test('a click on the card opens a Jellyfin page in place of the home page, below the header', async () => {
+        const { page } = session;
+        await openRandomPage(page);
+        await page.waitForSelector('.randomCard-genres input[data-genre]', { state: 'attached' });
+        const layout = await page.evaluate(() => {
+            const root = document.querySelector('.randomCardPage');
+            const title = document.querySelector('.randomCardPage-title').getBoundingClientRect();
+            const top = document.elementFromPoint(title.left + 10, title.top + title.height / 2);
+            const header = document.querySelector('.MuiAppBar-root') || document.querySelector('.skinHeader');
+            return {
+                page: root.classList.contains('page') && root.classList.contains('libraryPage') && root.getAttribute('data-role'),
+                homeHidden: getComputedStyle(document.querySelector('.homePage')).display === 'none',
+                headerVisible: !!header && header.getBoundingClientRect().height > 0 && getComputedStyle(header).visibility !== 'hidden',
+                titleVisible: !!top && !!top.closest('.randomCardPage'),
+                tabs: Array.from(root.querySelectorAll('.emby-tabs .emby-tab-button')).map((t) => t.textContent),
+                activeTab: root.querySelector('.emby-tab-button-active').getAttribute('data-tab'),
+                kinds: Array.from(document.querySelectorAll('#randomCardKind option')).map((o) => o.textContent),
+                kindLabel: document.querySelector('label.selectLabel[for="randomCardKind"]').textContent,
+                genreCheckboxes: document.querySelectorAll('.checkboxList .emby-checkbox-label input.emby-checkbox[data-genre]').length
+            };
+        });
+        assert.deepEqual(layout, {
+            page: 'page',
+            homeHidden: true,
+            headerVisible: true,
+            titleVisible: true,
+            tabs: ['Par genres', 'Selon mes coups de cœur', 'Pour moi', '100 % aléatoire'],
+            activeTab: 'genres',
+            kinds: ['Films et séries', 'Films', 'Séries'],
+            kindLabel: 'Type de média',
+            genreCheckboxes: GENRES.length
+        });
         await screenshot(page, 'vanilla-page');
     });
 
     test('genres mode: the genres come from the library metadata and the result matches them', async () => {
         const { page } = session;
-        const genres = await page.$$eval('.randomCard-genres .randomCard-chip', (chips) => chips.map((c) => c.getAttribute('data-genre')));
+        const genres = await page.$$eval('.randomCard-genres input[data-genre]', (inputs) => inputs.map((c) => c.getAttribute('data-genre')));
         assert.deepEqual(genres, GENRES);
 
-        await page.click('.randomCard-chip[data-genre="Science-Fiction"]');
+        await setGenre(page, 'Science-Fiction', true);
         await page.click('[data-action="genres"]');
         const first = await readResult(page);
         assert.match(first.genres, /Science-Fiction/);
@@ -161,30 +202,30 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
 
     test('genres mode: several genres with "all genres" and the series filter', async () => {
         const { page } = session;
-        await page.click('.randomCard-kind[data-kind="Series"]');
-        await page.waitForSelector('.randomCard-chip[data-genre="Romance"]', { state: 'detached' });
-        const seriesGenres = await page.$$eval('.randomCard-genres .randomCard-chip', (chips) => chips.map((c) => c.getAttribute('data-genre')));
+        await page.selectOption('#randomCardKind', 'Series');
+        await page.waitForSelector('input[data-genre="Romance"]', { state: 'detached' });
+        const seriesGenres = await page.$$eval('.randomCard-genres input[data-genre]', (inputs) => inputs.map((c) => c.getAttribute('data-genre')));
         assert.ok(!seriesGenres.includes('Romance'), 'only the genres of the series');
         // "Science-Fiction" (selected by the previous test) also exists for the series: unselect it.
-        assert.equal(await page.getAttribute('.randomCard-chip[data-genre="Science-Fiction"]', 'aria-pressed'), 'true');
-        await page.click('.randomCard-chip[data-genre="Science-Fiction"]');
-        await page.click('.randomCard-chip[data-genre="Crime"]');
-        await page.click('.randomCard-chip[data-genre="Drame"]');
+        assert.equal(await page.isChecked('input[data-genre="Science-Fiction"]'), true);
+        await setGenre(page, 'Science-Fiction', false);
+        await setGenre(page, 'Crime', true);
+        await setGenre(page, 'Drame', true);
         await setCheckbox(page, 'randomCardMatchAll', true);
         await page.click('[data-action="genres"]');
         const result = await readResult(page);
         assert.equal(result.title, 'Les Enquêtes de Margaux');
         assert.match(result.meta, /^Série/);
         await setCheckbox(page, 'randomCardMatchAll', false);
-        await page.click('.randomCard-kind[data-kind="All"]');
+        await page.selectOption('#randomCardKind', 'All');
     });
 
     test('similar mode: the suggestion is linked to the liked titles and the link is explained', async () => {
         const { page } = session;
         await page.click('[data-tab="similar"]');
-        await page.fill('.randomCard-search', 'Étoiles');
-        await page.click('.randomCard-searchResult >> text=Les Étoiles Lointaines');
-        assert.equal(await page.locator('.randomCard-seed').count(), 1);
+        assert.equal(await page.locator('.randomCard-resultCard').count(), 0, 'the result of another mode is cleared');
+        await addSeed(page, 'Étoiles', 'Les Étoiles Lointaines');
+        assert.equal(await page.locator('.randomCard-seeds .card.portraitCard.randomCard-seed').count(), 1);
         for (let i = 0; i < 4; i++) {
             await page.click('[data-action="similar"]');
             const result = await readResult(page);
@@ -194,11 +235,17 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
         await screenshot(page, 'vanilla-similar');
 
         // Restricted to series.
-        await page.click('.randomCard-kind[data-kind="Series"]');
+        await page.selectOption('#randomCardKind', 'Series');
         await page.click('[data-action="similar"]');
         const series = await readResult(page);
         assert.match(series.meta, /^Série/);
-        await page.click('.randomCard-kind[data-kind="All"]');
+        await page.selectOption('#randomCardKind', 'All');
+
+        // A liked title can be removed with the overlay button of its card.
+        await page.hover('.randomCard-seed');
+        await page.click('.randomCard-seed .cardOverlayButton');
+        assert.equal(await page.locator('.randomCard-seed').count(), 0);
+        await addSeed(page, 'Étoiles', 'Les Étoiles Lointaines');
     });
 
     test('recommended mode: one button for a movie, one for a series, based on the history', async () => {
@@ -226,7 +273,7 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
         assert.ok(any.title);
         await screenshot(page, 'vanilla-random');
 
-        await page.click('.randomCard-kind[data-kind="Movie"]');
+        await page.selectOption('#randomCardKind', 'Movie');
         await setCheckbox(page, 'randomCardExcludePlayed', true);
         for (let i = 0; i < 6; i++) {
             await page.click('[data-action="random"]');
@@ -236,7 +283,7 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
             assert.ok(!result.meta.includes('Déjà vu'));
         }
         await setCheckbox(page, 'randomCardExcludePlayed', false);
-        await page.click('.randomCard-kind[data-kind="All"]');
+        await page.selectOption('#randomCardKind', 'All');
     });
 
     test('"Voir la fiche" opens the Jellyfin details page of the suggestion', async () => {
@@ -249,16 +296,27 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
         await page.waitForFunction((title) => document.body.innerText.includes(title), result.title, { timeout: 30000 });
     });
 
-    test('Escape and the back button close the page', async () => {
+    test('Escape, the back button of the page and the back button of the browser close the page', async () => {
         const { page } = session;
         await goHome(page, server.baseUrl);
         await waitForCard(page);
+        const homeVisible = () => page.evaluate(() => getComputedStyle(document.querySelector('.homePage')).display !== 'none');
+        for (const close of [() => page.keyboard.press('Escape'), () => page.click('.randomCard-back'), () => page.goBack()]) {
+            await openRandomPage(page);
+            assert.equal(await homeVisible(), false);
+            await close();
+            await page.waitForSelector('.randomCardPage', { state: 'detached' });
+            assert.match(page.url(), /#\/home/);
+            assert.equal(await homeVisible(), true);
+            await waitForCard(page);
+        }
+        // Leaving with the header: the page closes and the new page is displayed alone.
         await openRandomPage(page);
-        await page.keyboard.press('Escape');
-        assert.equal(await page.locator('.randomCardPage').count(), 0);
-        await openRandomPage(page);
-        await page.click('.randomCard-back');
-        assert.equal(await page.locator('.randomCardPage').count(), 0);
+        await page.goto(`${server.baseUrl}/web/#/movies?topParentId=${(await server.jf.findLibrary('Films')).Id}&collectionType=movies`);
+        await page.waitForSelector('.randomCardPage', { state: 'detached' });
+        await page.goBack();
+        await page.waitForSelector('.homePage .section0 .card', { timeout: 30000 });
+        assert.equal(await homeVisible(), true);
     });
 
     test('settings page: values are loaded, saved and applied (template behaviour)', async () => {
@@ -313,9 +371,9 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
         assert.deepEqual(card, { first: true, title: '', dice: true, label: 'Hasard' });
         await screenshot(page, 'vanilla-home-logo-first');
         await openRandomPage(page);
-        await page.waitForSelector('.randomCard-genres .randomCard-chip');
+        await page.waitForSelector('.randomCard-genres input[data-genre]', { state: 'attached' });
         assert.equal(await page.locator('[data-tab="random"]').count(), 0);
-        assert.deepEqual(await page.$$eval('.randomCard-genres .randomCard-chip', (c) => c.map((x) => x.getAttribute('data-genre'))), ['Action', 'Drame']);
+        assert.deepEqual(await page.$$eval('.randomCard-genres input[data-genre]', (c) => c.map((x) => x.getAttribute('data-genre'))), ['Action', 'Drame']);
         await page.keyboard.press('Escape');
     });
 
@@ -512,8 +570,7 @@ describe('Jellyfin 12.4 with Home Screen Sections + File Transformation + Plugin
         const { page } = session;
         await openRandomPage(page);
         await page.click('[data-tab="similar"]');
-        await page.fill('.randomCard-search', 'Étoiles');
-        await page.click('.randomCard-searchResult >> text=Les Étoiles Lointaines');
+        await addSeed(page, 'Étoiles', 'Les Étoiles Lointaines');
         await page.click('[data-action="similar"]');
         const result = await readResult(page);
         assert.ok(LINKED_TO_ETOILES.includes(result.title));
