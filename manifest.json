@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "- Rebuild the random page on the jellyfin-web page model and fix card size with themes\n- manifest: Random Card 1.0.0.0 [skip ci]",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/0nano/jellyfin-random-card/releases/download/v1.1.0/random-card_1.1.0.0.zip",
+        "checksum": "ade41bc2f44fccb43d9b248e0577dbd0",
+        "timestamp": "2026-12-15T19:10:02Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "- Add release workflow and Jellyfin plugin repository manifest\n- Add Random Card plugin for Jellyfin 12.x\n- Initial commit",
         "targetAbi": "12.4.0.0",
