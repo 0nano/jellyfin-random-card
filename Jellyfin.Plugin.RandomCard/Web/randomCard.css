@@ -1,0 +1,347 @@
+/* Jellyfin Random Card - styles. Built on top of the jellyfin-web card / button classes. */
+
+/* ------------------------------------------------------------------ card */
+
+.randomCard .randomCard-image {
+    display: block;
+    background-color: #1c1c1c;
+    background-size: cover;
+    background-position: center center;
+    color: #fff;
+    text-decoration: none;
+    overflow: hidden;
+}
+
+.randomCard .randomCard-image.randomCard-noImage {
+    background-image: linear-gradient(135deg, #00a4dc 0%, #aa5cc3 100%);
+}
+
+.randomCard .randomCard-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35em;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.15) 0%, rgba(0, 0, 0, 0.55) 100%);
+    text-align: center;
+    pointer-events: none;
+}
+
+.randomCard .randomCard-overlay:empty {
+    background: none;
+}
+
+.randomCard .randomCard-logo {
+    display: inline-flex;
+    width: 28%;
+    max-width: 4.5em;
+    min-width: 2em;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+
+.randomCard .randomCard-dice {
+    width: 100%;
+    height: auto;
+}
+
+.randomCard .randomCard-mediaLogo {
+    max-width: 70%;
+    max-height: 45%;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+
+.randomCard .randomCard-label {
+    font-size: 1.25em;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+    padding: 0 0.5em;
+}
+
+.randomCard .randomCard-title {
+    color: inherit;
+    text-decoration: none;
+}
+
+/* "Small library tiles" variant (buttons). */
+.homeLibraryButton.randomCard-button {
+    background-size: cover;
+    background-position: center center;
+    color: #fff;
+    justify-content: flex-start;
+}
+
+.homeLibraryButton.randomCard-button .randomCard-logo,
+.homeLibraryButton.randomCard-button .randomCard-mediaLogo {
+    width: 1.5em;
+    height: 1.5em;
+    min-width: 0;
+    max-width: none;
+    filter: none;
+}
+
+.homeLibraryButton.randomCard-button .randomCard-mediaLogo {
+    width: auto;
+    max-width: 80%;
+}
+
+/* ------------------------------------------------------------------ page */
+
+html.randomCardPage-open,
+html.randomCardPage-open body {
+    overflow: hidden;
+}
+
+.randomCardPage {
+    position: fixed;
+    inset: 0;
+    /* Above the MUI app bar (1100) and drawer (1200), below Jellyfin modals and dialogs. */
+    z-index: 1250;
+    display: flex;
+    flex-direction: column;
+    background-color: #101010;
+    color: inherit;
+    overflow: hidden;
+}
+
+.randomCardPage-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.5em 1em;
+    min-height: 3.5em;
+    background: rgba(0, 0, 0, 0.25);
+    flex-shrink: 0;
+}
+
+.randomCardPage-title {
+    margin: 0;
+    font-size: 1.4em;
+    font-weight: 500;
+}
+
+.randomCardPage-content {
+    flex: 1;
+    overflow-y: auto;
+    padding-top: 1em;
+    padding-bottom: 3em;
+}
+
+.randomCard-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1em 2em;
+    margin-bottom: 1em;
+}
+
+.randomCard-segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.4em;
+}
+
+.randomCard-segmented .emby-button {
+    margin: 0;
+}
+
+.randomCardPage .randomCard-checkbox {
+    margin: 0.5em 0;
+}
+
+.randomCard-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25em;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+    margin-bottom: 1.2em;
+}
+
+.randomCard-tab.emby-button {
+    margin: 0;
+    background: transparent;
+    color: inherit;
+    border-radius: 0;
+    border-bottom: 3px solid transparent;
+    padding: 0.8em 1.2em;
+    font-weight: 500;
+    opacity: 0.75;
+}
+
+.randomCard-tab.randomCard-tab-active {
+    opacity: 1;
+    border-bottom-color: #00a4dc;
+}
+
+.randomCard-panel .fieldDescription {
+    margin: 0 0 1em;
+}
+
+.randomCard-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-bottom: 1em;
+}
+
+.randomCard-chip.emby-button {
+    margin: 0;
+    padding: 0.45em 0.9em;
+    border-radius: 2em;
+    font-size: 0.92em;
+    background: rgba(128, 128, 128, 0.2);
+    color: inherit;
+}
+
+.randomCard-chip.randomCard-chip-active {
+    background: #00a4dc;
+    color: #fff;
+}
+
+.randomCard-subtitle {
+    font-size: 1.05em;
+    font-weight: 500;
+    margin: 1em 0 0.5em;
+}
+
+.randomCard-searchContainer {
+    max-width: 40em;
+    margin-bottom: 0.5em;
+}
+
+.randomCard-searchResults {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    max-width: 40em;
+    gap: 0.25em;
+}
+
+.randomCard-searchResult.emby-button {
+    margin: 0;
+    width: 100%;
+    text-align: left;
+    justify-content: flex-start;
+    background: rgba(128, 128, 128, 0.15);
+    color: inherit;
+}
+
+.randomCard-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75em;
+}
+
+.randomCardPage .randomCard-go.emby-button {
+    margin: 0.5em 0 0;
+}
+
+.randomCardPage .randomCard-actions .randomCard-go.emby-button {
+    margin: 0;
+}
+
+.randomCard-big.emby-button {
+    font-size: 1.2em;
+    padding: 0.9em 2em;
+}
+
+.randomCard-result {
+    margin-top: 2em;
+}
+
+.randomCard-message {
+    opacity: 0.85;
+}
+
+.randomCard-error {
+    color: #ff6b6b;
+}
+
+.randomCard-resultCard {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5em;
+    background: rgba(128, 128, 128, 0.12);
+    border-radius: 0.5em;
+    overflow: hidden;
+}
+
+.randomCard-resultArt {
+    position: relative;
+    flex: 1 1 22em;
+    min-height: 13em;
+    aspect-ratio: 16 / 9;
+    max-width: 40em;
+    background-color: #1c1c1c;
+    background-size: cover;
+    background-position: center center;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+}
+
+.randomCard-resultLogo {
+    max-width: 55%;
+    max-height: 35%;
+    margin: 1em;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+}
+
+.randomCard-resultInfo {
+    flex: 1 1 20em;
+    padding: 1em 1.5em 1.5em 0.5em;
+}
+
+.randomCard-resultTitle {
+    margin: 0 0 0.3em;
+    font-size: 1.6em;
+}
+
+.randomCard-resultMeta,
+.randomCard-resultGenres {
+    opacity: 0.85;
+    margin-bottom: 0.4em;
+}
+
+.randomCard-reasons {
+    margin: 0.8em 0;
+    padding-left: 1.2em;
+}
+
+.randomCard-reasons li {
+    margin: 0.2em 0;
+}
+
+.randomCard-resultOverview {
+    line-height: 1.5;
+    max-width: 50em;
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.randomCard-resultActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75em;
+    margin-top: 1em;
+}
+
+.randomCard-resultActions .emby-button {
+    margin: 0;
+}
+
+@media (max-width: 40em) {
+    .randomCard-resultInfo {
+        padding: 0 1em 1.5em;
+    }
+
+    .randomCardPage-title {
+        font-size: 1.15em;
+    }
+}

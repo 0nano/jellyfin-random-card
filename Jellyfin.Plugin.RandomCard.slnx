@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Jellyfin.Plugin.RandomCard/Jellyfin.Plugin.RandomCard.csproj" />
+  <Project Path="Jellyfin.Plugin.RandomCard.Tests/Jellyfin.Plugin.RandomCard.Tests.csproj" />
+</Solution>

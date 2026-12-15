@@ -1,0 +1,12 @@
+{
+  "name": "jellyfin-random-card-render-tests",
+  "private": true,
+  "type": "module",
+  "description": "Render tests of the Random Card plugin on real Jellyfin servers (Docker + Playwright).",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-reporter=spec render.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

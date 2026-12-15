@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>Random Card</title>
+</head>
+<body>
+    <div id="RandomCardConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="RandomCardConfigForm">
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Card « Aléatoire »</h2>
+                        <p class="fieldDescription">La card est ajoutée à la section « Mes médias » de la page d'accueil, avec ou sans Home Screen Sections.</p>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableCard" name="EnableCard" type="checkbox" is="emby-checkbox" />
+                                <span>Afficher la card dans « Mes médias »</span>
+                            </label>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="DisplayMode">Contenu de la card</label>
+                            <select is="emby-select" id="DisplayMode" name="DisplayMode" class="emby-select-withcolor emby-select">
+                                <option value="TextAndLogo">Logo et texte</option>
+                                <option value="Text">Texte uniquement</option>
+                                <option value="Logo">Logo uniquement</option>
+                            </select>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="LogoSource">Logo</label>
+                            <select is="emby-select" id="LogoSource" name="LogoSource" class="emby-select-withcolor emby-select">
+                                <option value="Dice">Dé (logo du plugin)</option>
+                                <option value="MediaLogo">Logo du film / de la série affiché(e)</option>
+                            </select>
+                            <div class="fieldDescription">Si le média n'a pas de logo, le dé est utilisé.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="CardText">Texte de la card</label>
+                            <input id="CardText" name="CardText" type="text" is="emby-input" maxlength="40" />
+                            <div class="fieldDescription">Laisser vide pour « Aléatoire » (traduit selon la langue de l'utilisateur).</div>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ImageSource">Image de fond provenant de</label>
+                            <select is="emby-select" id="ImageSource" name="ImageSource" class="emby-select-withcolor emby-select">
+                                <option value="MoviesAndSeries">Films et séries</option>
+                                <option value="Movies">Films</option>
+                                <option value="Series">Séries</option>
+                            </select>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="ImageType">Type d'image</label>
+                            <select is="emby-select" id="ImageType" name="ImageType" class="emby-select-withcolor emby-select">
+                                <option value="Backdrop">Fond d'écran (backdrop)</option>
+                                <option value="Thumb">Vignette (thumb)</option>
+                                <option value="Primary">Affiche (primary)</option>
+                            </select>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="Position">Position dans « Mes médias »</label>
+                            <select is="emby-select" id="Position" name="Position" class="emby-select-withcolor emby-select">
+                                <option value="Last">Après les médiathèques</option>
+                                <option value="First">Avant les médiathèques</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Médiathèques analysées</h2>
+                        <p class="fieldDescription">Aucune case cochée = toutes les médiathèques de films et de séries.</p>
+                        <div id="LibraryList" class="checkboxList paperList" style="padding: 0.5em 1em;"></div>
+                        <p id="AnalysisSummary" class="fieldDescription"></p>
+                        <button id="AnalyzeButton" is="emby-button" type="button" class="raised emby-button">
+                            <span>Analyser les médiathèques</span>
+                        </button>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Genres proposés</h2>
+                        <p class="fieldDescription">Genres issus des métadonnées des films et séries. Aucune case cochée = tous les genres sont proposés.</p>
+                        <div>
+                            <button id="CheckAllGenres" is="emby-button" type="button" class="raised emby-button"><span>Tout cocher</span></button>
+                            <button id="UncheckAllGenres" is="emby-button" type="button" class="raised emby-button"><span>Tout décocher</span></button>
+                        </div>
+                        <div id="GenreList" class="checkboxList paperList" style="padding: 0.5em 1em; columns: 16em;"></div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Modes de recherche</h2>
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableGenresMode" name="EnableGenresMode" type="checkbox" is="emby-checkbox" />
+                                <span>Par genres</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableSimilarMode" name="EnableSimilarMode" type="checkbox" is="emby-checkbox" />
+                                <span>Selon des titres aimés (genres, acteurs, sociétés de production, thématiques)</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableRecommendedMode" name="EnableRecommendedMode" type="checkbox" is="emby-checkbox" />
+                                <span>Recommandation selon l'historique (un bouton film, un bouton série)</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableRandomMode" name="EnableRandomMode" type="checkbox" is="emby-checkbox" />
+                                <span>100 % aléatoire</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="ExcludePlayedByDefault" name="ExcludePlayedByDefault" type="checkbox" is="emby-checkbox" />
+                                <span>Cocher « Exclure les titres déjà vus » par défaut</span>
+                            </label>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="MinCommunityRating">Note minimale de la communauté</label>
+                            <input id="MinCommunityRating" name="MinCommunityRating" type="number" is="emby-input" min="0" max="10" step="0.1" />
+                            <div class="fieldDescription">0 = pas de filtre.</div>
+                        </div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Similarité et recommandation</h2>
+                        <p class="fieldDescription">Poids de chaque lien entre deux titres (0 = ignoré).</p>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="GenreWeight">Genres</label>
+                            <input id="GenreWeight" name="GenreWeight" type="number" is="emby-input" min="0" max="10" step="0.5" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="ActorWeight">Acteurs</label>
+                            <input id="ActorWeight" name="ActorWeight" type="number" is="emby-input" min="0" max="10" step="0.5" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="DirectorWeight">Réalisateurs</label>
+                            <input id="DirectorWeight" name="DirectorWeight" type="number" is="emby-input" min="0" max="10" step="0.5" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="StudioWeight">Sociétés de production</label>
+                            <input id="StudioWeight" name="StudioWeight" type="number" is="emby-input" min="0" max="10" step="0.5" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="TagWeight">Thématiques (tags)</label>
+                            <input id="TagWeight" name="TagWeight" type="number" is="emby-input" min="0" max="10" step="0.5" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="SuggestionPoolSize">Taille du tirage</label>
+                            <input id="SuggestionPoolSize" name="SuggestionPoolSize" type="number" is="emby-input" min="1" max="100" />
+                            <div class="fieldDescription">La suggestion est tirée au sort parmi les N titres les plus proches.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="HistoryDepth">Profondeur de l'historique</label>
+                            <input id="HistoryDepth" name="HistoryDepth" type="number" is="emby-input" min="1" max="1000" />
+                            <div class="fieldDescription">Nombre de titres récemment vus utilisés pour la recommandation.</div>
+                        </div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Avancé</h2>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableBuiltInInjection" name="EnableBuiltInInjection" type="checkbox" is="emby-checkbox" />
+                                <span>Injecter le script dans l'interface web sans File Transformation</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">Si File Transformation est installé, il est utilisé automatiquement. Désactiver uniquement si le script est chargé autrement (ex. JavaScript Injector).</div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Enregistrer</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var RandomCardConfig = {
+                pluginUniqueId: '4b29818b-39e3-4ba4-828a-cc1e8075f8b4',
+                fields: ['DisplayMode', 'LogoSource', 'CardText', 'ImageSource', 'ImageType', 'Position'],
+                checkboxes: ['EnableCard', 'EnableGenresMode', 'EnableSimilarMode', 'EnableRecommendedMode', 'EnableRandomMode', 'ExcludePlayedByDefault', 'EnableBuiltInInjection'],
+                numbers: ['MinCommunityRating', 'GenreWeight', 'ActorWeight', 'DirectorWeight', 'StudioWeight', 'TagWeight', 'SuggestionPoolSize', 'HistoryDepth'],
+                summary: null
+            };
+
+            function randomCardEscape(value) {
+                return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            }
+
+            function randomCardCheckboxList(container, name, entries, checked) {
+                var html = '';
+                entries.forEach(function (entry) {
+                    html += '<label class="emby-checkbox-label" style="display:flex;">';
+                    html += '<input type="checkbox" is="emby-checkbox" data-' + name + '="' + randomCardEscape(entry.value) + '"' + (checked.indexOf(entry.value) !== -1 ? ' checked' : '') + ' />';
+                    html += '<span>' + randomCardEscape(entry.label) + '</span>';
+                    html += '</label>';
+                });
+                container.innerHTML = html || '<p class="fieldDescription">—</p>';
+            }
+
+            function randomCardChecked(container, name) {
+                return Array.prototype.map.call(container.querySelectorAll('input[data-' + name + ']:checked'), function (input) {
+                    return input.getAttribute('data-' + name);
+                });
+            }
+
+            function randomCardRenderSummary(page, summary, config) {
+                RandomCardConfig.summary = summary;
+                randomCardCheckboxList(page.querySelector('#LibraryList'), 'library', summary.Libraries.map(function (library) {
+                    return { value: library.Id, label: library.Name + ' — ' + library.MovieCount + ' film(s), ' + library.SeriesCount + ' série(s)' };
+                }), (config.IncludedLibraryIds || []).map(function (id) { return id.replace(/-/g, '').toLowerCase(); }));
+
+                var genres = summary.Genres.map(function (genre) {
+                    return { value: genre.Name, label: genre.Name + ' (' + genre.MovieCount + ' / ' + genre.SeriesCount + ')' };
+                });
+                // Keep configured genres even if they are not found anymore.
+                (config.EnabledGenres || []).forEach(function (name) {
+                    if (!genres.some(function (g) { return g.value === name; })) {
+                        genres.push({ value: name, label: name });
+                    }
+                });
+                randomCardCheckboxList(page.querySelector('#GenreList'), 'genre', genres, config.EnabledGenres || []);
+
+                page.querySelector('#AnalysisSummary').textContent = 'Dernière analyse : ' + new Date(summary.AnalyzedAt).toLocaleString()
+                    + ' — ' + summary.MovieCount + ' film(s), ' + summary.SeriesCount + ' série(s), ' + summary.Genres.length + ' genre(s).';
+            }
+
+            function randomCardLoadSummary(page, config, analyze) {
+                var url = ApiClient.getUrl(analyze ? 'RandomCard/Library/Analyze' : 'RandomCard/Library/Summary');
+                return ApiClient.ajax({ type: analyze ? 'POST' : 'GET', url: url, dataType: 'json' }).then(function (summary) {
+                    randomCardRenderSummary(page, summary, config);
+                });
+            }
+
+            document.querySelector('#RandomCardConfigPage')
+                .addEventListener('pageshow', function() {
+                    var page = this;
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(RandomCardConfig.pluginUniqueId).then(function (config) {
+                        RandomCardConfig.fields.forEach(function (name) {
+                            page.querySelector('#' + name).value = config[name] == null ? '' : config[name];
+                        });
+                        RandomCardConfig.checkboxes.forEach(function (name) {
+                            page.querySelector('#' + name).checked = !!config[name];
+                        });
+                        RandomCardConfig.numbers.forEach(function (name) {
+                            page.querySelector('#' + name).value = config[name];
+                        });
+                        return randomCardLoadSummary(page, config, false);
+                    }).finally(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+            document.querySelector('#AnalyzeButton')
+                .addEventListener('click', function() {
+                    var page = document.querySelector('#RandomCardConfigPage');
+                    Dashboard.showLoadingMsg();
+                    var current = {
+                        IncludedLibraryIds: randomCardChecked(page.querySelector('#LibraryList'), 'library'),
+                        EnabledGenres: randomCardChecked(page.querySelector('#GenreList'), 'genre')
+                    };
+                    randomCardLoadSummary(page, current, true).finally(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+            document.querySelector('#CheckAllGenres')
+                .addEventListener('click', function() {
+                    Array.prototype.forEach.call(document.querySelectorAll('#GenreList input[data-genre]'), function (input) { input.checked = true; });
+                });
+
+            document.querySelector('#UncheckAllGenres')
+                .addEventListener('click', function() {
+                    Array.prototype.forEach.call(document.querySelectorAll('#GenreList input[data-genre]'), function (input) { input.checked = false; });
+                });
+
+            document.querySelector('#RandomCardConfigForm')
+                .addEventListener('submit', function(e) {
+                var page = document.querySelector('#RandomCardConfigPage');
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(RandomCardConfig.pluginUniqueId).then(function (config) {
+                    RandomCardConfig.fields.forEach(function (name) {
+                        config[name] = page.querySelector('#' + name).value;
+                    });
+                    RandomCardConfig.checkboxes.forEach(function (name) {
+                        config[name] = page.querySelector('#' + name).checked;
+                    });
+                    RandomCardConfig.numbers.forEach(function (name) {
+                        var raw = page.querySelector('#' + name).value;
+                        var value = (name === 'SuggestionPoolSize' || name === 'HistoryDepth') ? parseInt(raw, 10) : parseFloat(raw);
+                        if (!isNaN(value)) {
+                            config[name] = value;
+                        }
+                    });
+                    config.IncludedLibraryIds = randomCardChecked(page.querySelector('#LibraryList'), 'library');
+                    config.EnabledGenres = randomCardChecked(page.querySelector('#GenreList'), 'genre');
+                    ApiClient.updatePluginConfiguration(RandomCardConfig.pluginUniqueId, config).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                });
+
+                e.preventDefault();
+                return false;
+            });
+        </script>
+    </div>
+</body>
+</html>
