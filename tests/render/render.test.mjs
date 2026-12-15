@@ -319,6 +319,53 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
         assert.equal(await homeVisible(), true);
     });
 
+    test('the card still opens the page after leaving it with the links of the Jellyfin header', async () => {
+        const { page } = session;
+        await goHome(page, server.baseUrl);
+        await waitForCard(page);
+        for (let i = 0; i < 2; i++) {
+            await openRandomPage(page);
+            // The 12.x router navigates with history.pushState: no "hashchange" nor "popstate".
+            await page.locator('.MuiAppBar-root').getByText('Films', { exact: true }).first().click();
+            await page.waitForURL(/#\/movies/);
+            await page.waitForSelector('.randomCardPage', { state: 'detached', timeout: 5000 });
+            await page.locator('.MuiAppBar-root a[href="#/"]').first().click();
+            await page.waitForURL(/#\/home/);
+            await waitForCard(page);
+            assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.homePage:not(.hide)')).display), 'block');
+        }
+        await openRandomPage(page);
+        assert.ok(await page.isVisible('.randomCardPage-title'));
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.randomCardPage', { state: 'detached' });
+    });
+
+    test('layout: no empty space above the title, tabs aligned with the content, "all genres" highlighted', async () => {
+        const { page } = session;
+        await openRandomPage(page);
+        await page.waitForSelector('.randomCard-genres input[data-genre]', { state: 'attached' });
+        const layout = await page.evaluate(() => {
+            const box = (q) => document.querySelector(q).getBoundingClientRect();
+            const header = (document.querySelector('.MuiAppBar-root') || document.querySelector('.skinHeader')).getBoundingClientRect();
+            const matchAll = document.querySelector('.randomCard-matchAll');
+            return {
+                gapAboveTitle: Math.round(box('.randomCardPage-title').top - header.bottom),
+                tabsLeft: Math.round(box('.randomCard-tabs .emby-tab-button').left),
+                contentLeft: Math.round(box('#randomCardKind').left),
+                sectionLeft: Math.round(box('.randomCard-panel:not(.hide) .sectionTitle').left),
+                matchAllBeforeGenres: !!(matchAll.compareDocumentPosition(document.querySelector('.randomCard-genres')) & Node.DOCUMENT_POSITION_FOLLOWING),
+                matchAllHasCheckbox: !!matchAll.querySelector('#randomCardMatchAll'),
+                matchAllBorder: parseFloat(getComputedStyle(matchAll).borderLeftWidth) > 1
+            };
+        });
+        assert.ok(layout.gapAboveTitle >= 0 && layout.gapAboveTitle < 40, `gap above the title: ${layout.gapAboveTitle}px`);
+        assert.equal(layout.tabsLeft, layout.contentLeft);
+        assert.equal(layout.sectionLeft, layout.contentLeft);
+        assert.deepEqual([layout.matchAllBeforeGenres, layout.matchAllHasCheckbox, layout.matchAllBorder], [true, true, true]);
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.randomCardPage', { state: 'detached' });
+    });
+
     test('settings page: values are loaded, saved and applied (template behaviour)', async () => {
         const { page } = session;
         await page.goto(`${server.baseUrl}/web/#/configurationpage?name=Random%20Card`);

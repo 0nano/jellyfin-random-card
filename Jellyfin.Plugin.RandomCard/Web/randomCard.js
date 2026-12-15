@@ -32,6 +32,7 @@
             tabRandom: '100 % aléatoire',
             genresHelp: 'Choisissez un ou plusieurs genres.',
             matchAllGenres: 'Le titre doit avoir tous les genres choisis',
+            matchAllGenresHelp: 'Décoché : un titre ayant au moins un des genres choisis suffit.',
             noGenres: 'Aucun genre disponible.',
             findGenres: 'Trouver',
             similarHelp: 'Ajoutez des titres que vous avez aimés : la suggestion leur sera liée par les genres, les acteurs, les réalisateurs, les sociétés de production ou les thématiques.',
@@ -83,6 +84,7 @@
             tabRandom: '100% random',
             genresHelp: 'Pick one or more genres.',
             matchAllGenres: 'The title must have every selected genre',
+            matchAllGenresHelp: 'Unticked: a title with at least one of the selected genres is enough.',
             noGenres: 'No genre available.',
             findGenres: 'Find',
             similarHelp: 'Add titles you liked: the suggestion will be linked to them by genres, actors, directors, production companies or themes.',
@@ -346,7 +348,14 @@
         return el('span', { className: 'randomCard-logo', html: DICE_SVG });
     }
 
-    function onCardClick(e) {
+    // A single delegated listener (capture phase, on the document): it keeps working when the card
+    // is re-rendered or cloned by Jellyfin / Home Screen Sections, and when a theme puts an overlay
+    // (pseudo-elements, cardOverlayContainer...) above the image.
+    function onDocumentClick(e) {
+        var target = e.target && e.target.closest ? e.target.closest('[' + CARD_ATTR + ']') : null;
+        if (!target || e.button > 0) {
+            return;
+        }
         e.preventDefault();
         e.stopPropagation();
         openPage();
@@ -367,8 +376,7 @@
             href: '#',
             className: 'raised homeLibraryButton emby-button randomCard randomCard-button',
             'aria-label': t('cardAria'),
-            title: label,
-            onclick: onCardClick
+            title: label
         }, children);
         button.setAttribute(CARD_ATTR, 'button');
         if (image) {
@@ -401,8 +409,7 @@
             href: '#',
             className: 'cardImageContainer coveredImage cardContent randomCard-image',
             'aria-label': t('cardAria'),
-            title: label,
-            onclick: onCardClick
+            title: label
         }, [el('div', { className: 'randomCard-overlay' }, overlay)]);
         if (image) {
             imageContainer.style.backgroundImage = 'url("' + imageUrl(image.ItemId, image.ImageType, 640) + '")';
@@ -422,8 +429,7 @@
                 el('bdi', {}, [el('a', {
                     href: '#',
                     className: 'itemAction textActionButton randomCard-title',
-                    text: showsText(settings) ? label : ' ',
-                    onclick: onCardClick
+                    text: showsText(settings) ? label : ' '
                 })])
             ]));
         }
@@ -666,6 +672,10 @@
         if (page.hiddenPage) {
             page.hiddenPage.classList.remove('randomCard-hiddenPage');
         }
+        if (options && options.fromHistory && window.location.href !== page.href) {
+            // Navigation to another page: nothing to restore.
+            return Promise.resolve();
+        }
         window.scrollTo(0, page.scrollY || 0);
         if (page.opener && document.body.contains(page.opener) && page.opener.focus) {
             page.opener.focus({ preventScroll: true });
@@ -689,7 +699,20 @@
         });
     }
 
+    /**
+     * Closes the page when Jellyfin navigated elsewhere. The 12.x router navigates with
+     * history.pushState, which raises neither "hashchange" nor "popstate".
+     */
+    function checkNavigation() {
+        var page = state.page;
+        if (page && (window.location.href !== page.href || !document.body.contains(page.root))) {
+            closePage({ fromHistory: true });
+        }
+    }
+
     function openPage() {
+        // A page removed from the DOM by someone else must never block the card.
+        checkNavigation();
         if (state.page) {
             return state.page;
         }
@@ -724,7 +747,7 @@
         }
 
         var slider = el('div', { className: 'emby-tabs-slider', role: 'tablist' });
-        var tabs = el('div', { className: 'emby-tabs sectionTabs randomCard-tabs focuscontainer-x' }, [slider]);
+        var tabs = el('div', { className: 'emby-tabs sectionTabs randomCard-tabs focuscontainer-x padded-left padded-right' }, [slider]);
         var panels = el('div', { className: 'randomCard-panels' });
         var result = el('div', { className: 'randomCard-result', 'aria-live': 'polite' });
 
@@ -758,7 +781,8 @@
 
         var root = el('div', {
             id: 'randomCardPage',
-            className: 'page libraryPage randomCardPage',
+            // noSecondaryNavPage: no tabs in the Jellyfin header, so no room is kept for them.
+            className: 'page libraryPage noSecondaryNavPage randomCardPage',
             'data-role': 'page',
             'aria-labelledby': 'randomCardPageTitle'
         }, [
@@ -806,6 +830,7 @@
         } catch (err) {
             page.pushedState = false;
         }
+        page.href = window.location.href;
         document.addEventListener('keydown', page.onKeyDown, true);
         window.addEventListener('hashchange', onHashChange);
         window.addEventListener('popstate', onPopState);
@@ -980,8 +1005,11 @@
         function buildGenresPanel(panel) {
             panel.appendChild(section(t('tabGenres'), [
                 el('p', { className: 'fieldDescription', text: t('genresHelp') }),
+                el('div', { className: 'randomCard-matchAll' }, [
+                    checkbox('randomCardMatchAll', t('matchAllGenres'), false),
+                    el('div', { className: 'fieldDescription randomCard-matchAllHelp', text: t('matchAllGenresHelp') })
+                ]),
                 el('div', { className: 'checkboxList randomCard-genres' }),
-                el('div', { className: 'randomCard-options' }, [checkbox('randomCardMatchAll', t('matchAllGenres'), false)]),
                 button(t('findGenres'), 'raised button-submit randomCard-go', function () {
                     var genres = Object.keys(page.selectedGenres).filter(function (g) { return page.selectedGenres[g]; });
                     if (!genres.length) {
@@ -1164,7 +1192,11 @@
     // ------------------------------------------------------------------ boot
 
     function start() {
+        document.addEventListener('click', onDocumentClick, true);
+        document.addEventListener('viewshow', checkNavigation, true);
+        window.addEventListener('popstate', checkNavigation);
         var observer = new MutationObserver(function (mutations) {
+            checkNavigation();
             for (var i = 0; i < mutations.length; i++) {
                 if (mutations[i].addedNodes && mutations[i].addedNodes.length) {
                     scheduleRefresh();
