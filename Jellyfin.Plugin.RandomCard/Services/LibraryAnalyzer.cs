@@ -112,7 +112,7 @@ public sealed class LibraryAnalyzer : IDisposable
         var summary = new LibrarySummaryDto
         {
             AnalyzedAt = DateTime.UtcNow,
-            Libraries = libraries,
+            Libraries = libraries.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
             Genres = RandomMediaService.CountGenres(analysed),
             MovieCount = analysed.Count(i => i.Kind == MediaKind.Movie),
             SeriesCount = analysed.Count(i => i.Kind == MediaKind.Series)
