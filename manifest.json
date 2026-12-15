@@ -6,6 +6,15 @@
     "overview": "Ajoute une card « Aléatoire » dans « Mes médias » pour trouver un film ou une série au hasard.",
     "owner": "0nano",
     "category": "General",
-    "versions": []
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "- Add release workflow and Jellyfin plugin repository manifest\n- Add Random Card plugin for Jellyfin 12.x\n- Initial commit",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/0nano/jellyfin-random-card/releases/download/v1.0.0/random-card_1.0.0.0.zip",
+        "checksum": "9e6e0e4d840f6e19b19d313e927a89b1",
+        "timestamp": "2026-12-15T16:21:33Z"
+      }
+    ]
   }
 ]
