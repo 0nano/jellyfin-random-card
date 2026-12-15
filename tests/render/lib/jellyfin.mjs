@@ -106,6 +106,11 @@ export class Jellyfin {
         throw new Error('Library scan did not finish in time');
     }
 
+    async findLibrary(name) {
+        const views = await this.get(`/UserViews?userId=${this.userId}`);
+        return views.Items.find((view) => view.Name === name);
+    }
+
     async findItem(name, type) {
         const query = new URLSearchParams({ searchTerm: name, includeItemTypes: type, recursive: 'true', userId: this.userId });
         const result = await this.get(`/Items?${query}`);

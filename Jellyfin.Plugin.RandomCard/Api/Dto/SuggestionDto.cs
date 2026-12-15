@@ -50,6 +50,11 @@ public sealed class SuggestionDto
     public bool HasBackdrop { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the item has a primary image (poster).
+    /// </summary>
+    public bool HasPrimary { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the item has a logo.
     /// </summary>
     public bool HasLogo { get; set; }
@@ -123,6 +128,7 @@ public sealed class SuggestionDto
             Overview = item.Overview,
             Genres = item.Genres,
             HasBackdrop = item.HasBackdrop,
+            HasPrimary = item.HasPrimary,
             HasLogo = item.HasLogo,
             Played = item.Played,
             Mode = suggestion.Mode,

@@ -89,144 +89,99 @@
 }
 
 /* ------------------------------------------------------------------ page */
+/* Layout only: colours, fonts, buttons, tabs, inputs and cards come from jellyfin-web (and themes). */
 
-html.randomCardPage-open,
-html.randomCardPage-open body {
-    overflow: hidden;
+.randomCard-hiddenPage {
+    display: none !important;
 }
 
 .randomCardPage {
+    min-height: 100vh;
+    box-sizing: border-box;
+}
+
+/* Fallback when no Jellyfin page can host it. */
+.randomCardPage.randomCardPage-standalone {
     position: fixed;
     inset: 0;
-    /* Above the MUI app bar (1100) and drawer (1200), below Jellyfin modals and dialogs. */
-    z-index: 1250;
-    display: flex;
-    flex-direction: column;
-    background-color: #101010;
-    color: inherit;
-    overflow: hidden;
+    z-index: 1050;
+    overflow-y: auto;
+    background: var(--background, #101010);
 }
 
 .randomCardPage-header {
     display: flex;
     align-items: center;
-    gap: 0.5em;
-    padding: 0.5em 1em;
-    min-height: 3.5em;
-    background: rgba(0, 0, 0, 0.25);
-    flex-shrink: 0;
+    gap: 0.25em;
+    padding-top: 0.75em;
+    padding-bottom: 0.25em;
+}
+
+.randomCardPage-header .randomCard-back {
+    margin-left: -0.5em;
 }
 
 .randomCardPage-title {
     margin: 0;
-    font-size: 1.4em;
-    font-weight: 500;
+    font-size: 1.6em;
+    font-weight: 400;
 }
 
-.randomCardPage-content {
-    flex: 1;
-    overflow-y: auto;
-    padding-top: 1em;
-    padding-bottom: 3em;
+.randomCard-tabs {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.randomCard-tabs .emby-tabs-slider {
+    display: flex;
+    white-space: nowrap;
 }
 
 .randomCard-filters {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 1em 2em;
-    margin-bottom: 1em;
+    gap: 0 2em;
+    margin-top: 1em;
 }
 
-.randomCard-segmented {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 0.4em;
+.randomCard-filters .selectContainer {
+    min-width: 14em;
+    margin-bottom: 0.5em;
 }
 
-.randomCard-segmented .emby-button {
-    margin: 0;
-}
-
-.randomCardPage .randomCard-checkbox {
+.randomCard-filters .randomCard-checkbox {
     margin: 0.5em 0;
 }
 
-.randomCard-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25em;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.35);
-    margin-bottom: 1.2em;
+.randomCard-genres {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13em, 1fr));
+    gap: 0 1em;
+    margin-bottom: 0.5em;
 }
 
-.randomCard-tab.emby-button {
-    margin: 0;
-    background: transparent;
-    color: inherit;
-    border-radius: 0;
-    border-bottom: 3px solid transparent;
-    padding: 0.8em 1.2em;
-    font-weight: 500;
-    opacity: 0.75;
+.randomCard-genres .emby-checkbox-label {
+    margin: 0.25em 0;
 }
 
-.randomCard-tab.randomCard-tab-active {
-    opacity: 1;
-    border-bottom-color: #00a4dc;
+.randomCard-count {
+    opacity: 0.6;
 }
 
-.randomCard-panel .fieldDescription {
-    margin: 0 0 1em;
-}
-
-.randomCard-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5em;
+.randomCard-options {
     margin-bottom: 1em;
-}
-
-.randomCard-chip.emby-button {
-    margin: 0;
-    padding: 0.45em 0.9em;
-    border-radius: 2em;
-    font-size: 0.92em;
-    background: rgba(128, 128, 128, 0.2);
-    color: inherit;
-}
-
-.randomCard-chip.randomCard-chip-active {
-    background: #00a4dc;
-    color: #fff;
-}
-
-.randomCard-subtitle {
-    font-size: 1.05em;
-    font-weight: 500;
-    margin: 1em 0 0.5em;
 }
 
 .randomCard-searchContainer {
     max-width: 40em;
-    margin-bottom: 0.5em;
 }
 
-.randomCard-searchResults {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    max-width: 40em;
-    gap: 0.25em;
-}
-
-.randomCard-searchResult.emby-button {
-    margin: 0;
-    width: 100%;
-    text-align: left;
-    justify-content: flex-start;
-    background: rgba(128, 128, 128, 0.15);
-    color: inherit;
+.randomCard-searchResults:empty {
+    display: none;
 }
 
 .randomCard-actions {
@@ -243,16 +198,118 @@ html.randomCardPage-open body {
     margin: 0;
 }
 
-.randomCard-big.emby-button {
+.randomCardPage .randomCard-go .material-icons {
+    margin-right: 0.4em;
+    font-size: 1.3em;
+}
+
+.randomCard-cardOverlay {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 0.4em;
+    box-sizing: border-box;
+}
+
+/* Result, laid out like the details page. */
+.randomCard-resultCard {
+    position: relative;
+    display: flex;
+    gap: 2em;
+    align-items: flex-start;
+    padding: 1.5em 0;
+    isolation: isolate;
+}
+
+.randomCard-resultBackdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-size: cover;
+    background-position: center 25%;
+    opacity: 0.25;
+    border-radius: 0.5em;
+    -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
+}
+
+.randomCardPage .randomCard-resultPoster {
+    flex: 0 0 auto;
+    width: 14em;
+    margin-left: 1em;
+}
+
+.randomCard-resultPoster .cardText {
+    display: none;
+}
+
+.randomCard-resultInfo {
+    flex: 1;
+    min-width: 0;
+    padding-right: 1em;
+}
+
+.randomCardPage .randomCard-resultTitle {
+    margin: 0 0 0.4em;
+}
+
+.randomCard-resultMeta,
+.randomCard-resultGenres {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 0.6em;
+}
+
+.randomCard-resultMeta .mediaInfoItem {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 1.2em;
+}
+
+.randomCard-starIcon {
+    color: #f2b01e;
     font-size: 1.2em;
-    padding: 0.9em 2em;
+    margin-right: 0.15em;
 }
 
-.randomCard-result {
-    margin-top: 2em;
+.randomCard-resultActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin: 0.5em 0 1em;
 }
 
-.randomCard-message {
+.randomCard-resultActions .detailButton {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.randomCard-detailButtonText {
+    font-size: 0.8em;
+    margin-top: 0.3em;
+    opacity: 0.85;
+}
+
+.randomCard-resultOverview {
+    line-height: 1.5;
+    max-width: 55em;
+    margin: 0 0 1em;
+}
+
+.randomCard-reasons .detailsGroupItem {
+    display: flex;
+    margin: 0.4em 0;
+}
+
+.randomCard-reasons .label {
+    flex: 0 0 11em;
+    opacity: 0.7;
+}
+
+.randomCard-reasonNote {
+    margin: 0.4em 0;
     opacity: 0.85;
 }
 
@@ -260,88 +317,36 @@ html.randomCardPage-open body {
     color: #ff6b6b;
 }
 
-.randomCard-resultCard {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.5em;
-    background: rgba(128, 128, 128, 0.12);
-    border-radius: 0.5em;
-    overflow: hidden;
-}
+@media (max-width: 50em) {
+    .randomCard-tabs {
+        justify-content: flex-start;
+    }
 
-.randomCard-resultArt {
-    position: relative;
-    flex: 1 1 22em;
-    min-height: 13em;
-    aspect-ratio: 16 / 9;
-    max-width: 40em;
-    background-color: #1c1c1c;
-    background-size: cover;
-    background-position: center center;
-    display: flex;
-    align-items: flex-end;
-    justify-content: flex-start;
-}
+    .randomCard-resultCard {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 1em;
+    }
 
-.randomCard-resultLogo {
-    max-width: 55%;
-    max-height: 35%;
-    margin: 1em;
-    object-fit: contain;
-    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
-}
+    .randomCardPage .randomCard-resultPoster {
+        width: 45%;
+        max-width: 12em;
+        margin: 0 auto;
+    }
 
-.randomCard-resultInfo {
-    flex: 1 1 20em;
-    padding: 1em 1.5em 1.5em 0.5em;
-}
-
-.randomCard-resultTitle {
-    margin: 0 0 0.3em;
-    font-size: 1.6em;
-}
-
-.randomCard-resultMeta,
-.randomCard-resultGenres {
-    opacity: 0.85;
-    margin-bottom: 0.4em;
-}
-
-.randomCard-reasons {
-    margin: 0.8em 0;
-    padding-left: 1.2em;
-}
-
-.randomCard-reasons li {
-    margin: 0.2em 0;
-}
-
-.randomCard-resultOverview {
-    line-height: 1.5;
-    max-width: 50em;
-    display: -webkit-box;
-    -webkit-line-clamp: 5;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.randomCard-resultActions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75em;
-    margin-top: 1em;
-}
-
-.randomCard-resultActions .emby-button {
-    margin: 0;
-}
-
-@media (max-width: 40em) {
     .randomCard-resultInfo {
-        padding: 0 1em 1.5em;
+        padding: 0 0.5em;
+    }
+
+    .randomCard-reasons .detailsGroupItem {
+        flex-direction: column;
+    }
+
+    .randomCard-reasons .label {
+        flex: none;
     }
 
     .randomCardPage-title {
-        font-size: 1.15em;
+        font-size: 1.3em;
     }
 }

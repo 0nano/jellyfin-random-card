@@ -20,9 +20,9 @@ sans retomber sur les mêmes titres, « Voir la fiche » pour ouvrir la page dé
 | --- | --- | --- |
 | ![](docs/screenshots/vanilla-genres.png) | ![](docs/screenshots/vanilla-similar.png) | ![](docs/screenshots/vanilla-settings.png) |
 
-| Avec Home Screen Sections | Vue « boutons » de Mes médias | Mobile |
-| --- | --- | --- |
-| ![](docs/screenshots/hss-home.png) | ![](docs/screenshots/vanilla-home-library-buttons.png) | ![](docs/screenshots/vanilla-mobile-page.png) |
+| Avec Home Screen Sections | Avec un thème (règles type ElegantFin) | Vue « boutons » de Mes médias | Mobile |
+| --- | --- | --- | --- |
+| ![](docs/screenshots/hss-home.png) | ![](docs/screenshots/vanilla-home-theme.png) | ![](docs/screenshots/vanilla-home-library-buttons.png) | ![](docs/screenshots/vanilla-mobile-page.png) |
 
 ## Paramètres (Tableau de bord › Extensions › Random Card)
 
@@ -38,6 +38,22 @@ sans retomber sur les mêmes titres, « Voir la fiche » pour ouvrir la page dé
 - **Similarité** : poids des genres, acteurs, réalisateurs, studios et thématiques ; taille du
   groupe de meilleurs candidats dans lequel le résultat est tiré ; profondeur d'historique.
 - **Avancé** : injection intégrée du script (voir ci-dessous).
+
+## Une page Jellyfin comme les autres
+
+La page qui s'ouvre au clic suit le modèle des pages de jellyfin-web (Accueil, Films, Séries) : une
+`.page.libraryPage` affichée à la place de l'accueil, sous l'en-tête Jellyfin qui reste utilisable,
+des onglets `emby-tabs`, des sections `verticalSection` / `sectionTitle`, les contrôles natifs
+(`emby-select`, `emby-checkbox`, `emby-input`, `emby-button`), des cartes construites comme celles de
+`cardBuilder` (`card portraitCard`, `cardOverlayButton`) et un résultat présenté comme la fiche d'un
+média (`itemMiscInfo`, `detailsGroupItem`, `detailButton`). Les thèmes s'y appliquent donc comme
+sur le reste de l'interface. Le bouton retour de la page, la touche Échap et le bouton « précédent »
+du navigateur ou du téléphone la ferment.
+
+La carte reprend les classes et les attributs (`data-type`, `data-isfolder`) des cartes de
+médiathèque voisines et recopie leur format réel : elle garde la même taille que les autres avec un
+thème (ElegantFin, etc.), et affiche son texte sur l'image quand le thème masque le nom des
+médiathèques.
 
 La page de configuration, son HTML, son CSS et la sauvegarde suivent le
 [template officiel](https://github.com/jellyfin/jellyfin-plugin-template)

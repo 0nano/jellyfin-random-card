@@ -155,7 +155,7 @@ public sealed class RandomMediaService
     /// <returns>The results.</returns>
     public IReadOnlyList<SearchResultDto> Search(Guid userId, string term, MediaKind kind)
         => _catalog.Search(userId, term, kind, 20)
-            .Select(c => new SearchResultDto(c.Id, c.Name, c.Kind, c.Year))
+            .Select(c => new SearchResultDto(c.Id, c.Name, c.Kind, c.Year, c.HasPrimary))
             .ToList();
 
     /// <summary>

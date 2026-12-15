@@ -10,4 +10,5 @@ namespace Jellyfin.Plugin.RandomCard.Api.Dto;
 /// <param name="Name">The name.</param>
 /// <param name="Kind">The kind.</param>
 /// <param name="Year">The year.</param>
-public sealed record SearchResultDto(Guid ItemId, string Name, MediaKind Kind, int? Year);
+/// <param name="HasPrimary">Whether the item has a primary image (poster).</param>
+public sealed record SearchResultDto(Guid ItemId, string Name, MediaKind Kind, int? Year, bool HasPrimary);
