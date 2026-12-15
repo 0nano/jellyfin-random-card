@@ -1,0 +1,82 @@
+// Playwright helpers. Playwright is resolved from the global installation when available.
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+export const { chromium, devices } = require('playwright');
+
+export const OUTPUT_DIR = path.join(import.meta.dirname, '..', 'output');
+fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+
+/**
+ * Opens a browser context logged in on the Jellyfin web client.
+ */
+export async function openSession(browser, baseUrl, { locale = 'fr-FR', viewport = { width: 1400, height: 900 }, device } = {}) {
+    const context = await browser.newContext(device ? { ...devices[device], locale } : { viewport, locale });
+    const page = await context.newPage();
+    // errors: raised by the Random Card script; allErrors: every uncaught error of the page.
+    const errors = [];
+    const allErrors = [];
+    page.on('pageerror', (error) => {
+        allErrors.push(error.message);
+        if (/RandomCard/.test(error.stack || '')) {
+            errors.push(error.message);
+        }
+    });
+    page.on('console', (message) => {
+        if (message.type() === 'error' && /RandomCard/i.test(message.text())) {
+            errors.push(message.text());
+        }
+    });
+    await page.goto(`${baseUrl}/web/#/login`);
+    await page.waitForSelector('#loginPage', { timeout: 60000 });
+    if (!(await page.isVisible('#txtManualName'))) {
+        await page.click('.btnManual');
+    }
+    await page.fill('#txtManualName', 'admin');
+    await page.fill('#txtManualPassword', 'admin');
+    await page.click('.manualLoginForm button[type=submit]');
+    await page.waitForURL(/#\/home/, { timeout: 60000 });
+    return { context, page, errors, allErrors };
+}
+
+export async function goHome(page, baseUrl) {
+    await page.goto(`${baseUrl}/web/#/home`);
+    await page.reload();
+    await page.waitForSelector('.verticalSection .itemsContainer', { timeout: 60000 });
+}
+
+/** Checks an emby-checkbox like a user does (the input itself is visually hidden by Jellyfin). */
+export async function setCheckbox(page, id, checked) {
+    if ((await page.isChecked(`#${id}`)) !== checked) {
+        await page.click(`label[for="${id}"]`);
+    }
+    if ((await page.isChecked(`#${id}`)) !== checked) {
+        throw new Error(`Cannot set #${id} to ${checked}`);
+    }
+}
+
+export async function screenshot(page, name) {
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUTPUT_DIR, `${name}.png`) });
+}
+
+/** Waits for the result of a suggestion and returns what the page displays. */
+export async function readResult(page) {
+    await page.waitForFunction(() => !document.querySelector('.randomCard-loading')
+        && (document.querySelector('.randomCard-resultCard') || document.querySelector('.randomCard-message')));
+    return page.evaluate(() => {
+        const card = document.querySelector('.randomCard-resultCard');
+        if (!card) {
+            return { message: document.querySelector('.randomCard-message').textContent };
+        }
+        return {
+            id: card.getAttribute('data-item-id'),
+            title: card.querySelector('.randomCard-resultTitle').textContent,
+            meta: card.querySelector('.randomCard-resultMeta').textContent,
+            genres: (card.querySelector('.randomCard-resultGenres') || { textContent: '' }).textContent,
+            reasons: Array.from(card.querySelectorAll('.randomCard-reasons li')).map((li) => li.textContent)
+        };
+    });
+}
