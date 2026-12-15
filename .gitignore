@@ -7,3 +7,4 @@ node_modules/
 tests/render/output/
 tests/render/.work/
 TestResults/
+__pycache__/

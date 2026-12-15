@@ -36,8 +36,10 @@ export function prepareMedia(workDir) {
  * @param {string} options.workDir work directory
  * @param {string} options.mediaDir media directory
  * @param {Record<string, string>} options.plugins folder name -> dll path
+ * @param {string[]} [options.dockerArgs] extra `docker run` arguments
+ * Without mediaDir the server is only set up (wizard done, no library).
  */
-export async function startServer({ name, port, workDir, mediaDir, plugins }) {
+export async function startServer({ name, port, workDir, mediaDir, plugins = {}, dockerArgs = [] }) {
     const root = path.join(workDir, name);
     const container = `random-card-${name}`;
     stopServer(container);
@@ -49,15 +51,29 @@ export async function startServer({ name, port, workDir, mediaDir, plugins }) {
     }
     fs.mkdirSync(path.join(root, 'cache'), { recursive: true });
 
+    fs.mkdirSync(path.join(root, 'config'), { recursive: true });
+
     docker('run', '-d', '--name', container, '-p', `${port}:8096`,
         '-v', `${path.join(root, 'config')}:/config`,
         '-v', `${path.join(root, 'cache')}:/cache`,
-        '-v', `${mediaDir}:/media:ro`,
+        ...(mediaDir ? ['-v', `${mediaDir}:/media:ro`] : []),
+        ...dockerArgs,
         IMAGE);
 
     const jf = new Jellyfin(`http://localhost:${port}`);
     await jf.waitUntilUp();
     await jf.completeWizard('admin', 'admin');
+    const server = {
+        jf,
+        container,
+        baseUrl: jf.baseUrl,
+        logs: () => execFileSync('docker', ['logs', container], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }),
+        exec: (...args) => docker('exec', container, ...args)
+    };
+    if (!mediaDir) {
+        return server;
+    }
+
     await jf.addLibrary('Films', 'movies', '/media/movies');
     await jf.addLibrary('Séries', 'tvshows', '/media/shows');
     await jf.scanAndWait(16, 6);
@@ -70,13 +86,7 @@ export async function startServer({ name, port, workDir, mediaDir, plugins }) {
     const episodes = await jf.episodesOf(station.Id);
     await jf.markPlayed(episodes[0].Id);
 
-    return {
-        jf,
-        container,
-        baseUrl: jf.baseUrl,
-        logs: () => execFileSync('docker', ['logs', container], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }),
-        exec: (...args) => docker('exec', container, ...args)
-    };
+    return server;
 }
 
 export function stopServer(container) {

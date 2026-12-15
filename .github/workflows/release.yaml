@@ -1,0 +1,134 @@
+name: Release
+
+# Publishes a version of the plugin:
+#   - push a tag vX.Y.Z (its annotation, if any, becomes the changelog), or
+#   - run this workflow by hand with a version (the tag is created by the release).
+# The workflow runs every test (CI), builds the plugin with that version, attaches the
+# zip to a GitHub release and adds the version to manifest.json on the default branch,
+# where versions are listed from the newest to the oldest.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version à publier (ex. 1.1.0)'
+        required: true
+      changelog:
+        description: 'Notes de version (par défaut : liste des commits depuis la version précédente)'
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(python3 scripts/release.py version "$REQUESTED")"
+          tag="v${REQUESTED#v}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::La release $tag existe déjà"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: Tests
+    needs: prepare
+    uses: ./.github/workflows/ci.yaml
+
+  release:
+    name: Publication
+    needs: [prepare, tests]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet pyyaml
+
+      - name: Build
+        run: >
+          dotnet build Jellyfin.Plugin.RandomCard/Jellyfin.Plugin.RandomCard.csproj -c Release
+          -p:Version="$VERSION" -p:AssemblyVersion="$VERSION" -p:FileVersion="$VERSION"
+
+      - name: Changelog
+        env:
+          INPUT_CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          if [ -n "$INPUT_CHANGELOG" ]; then
+            printf '%s\n' "$INPUT_CHANGELOG" > changelog.md
+          elif [ "$(git cat-file -t "$TAG" 2>/dev/null)" = "tag" ] && [ -n "$(git tag -l --format='%(contents:body)' "$TAG")$(git tag -l --format='%(contents:subject)' "$TAG")" ]; then
+            git tag -l --format='%(contents)' "$TAG" | sed '/-----BEGIN PGP SIGNATURE-----/,$d' > changelog.md
+          else
+            previous="$(git describe --tags --abbrev=0 --match 'v*.*.*' "${GITHUB_SHA}^" 2>/dev/null || true)"
+            git log --no-merges --pretty='- %s' ${previous:+"$previous.."}"$GITHUB_SHA" > changelog.md
+          fi
+          [ -s changelog.md ] || echo "Version $VERSION" > changelog.md
+          cat changelog.md
+
+      - name: Package
+        id: package
+        run: |
+          read -r zip checksum < <(python3 scripts/release.py package --version "$VERSION" \
+            --dll Jellyfin.Plugin.RandomCard/bin/Release/net10.0/Jellyfin.Plugin.RandomCard.dll \
+            --out artifacts --changelog "$(cat changelog.md)")
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+
+      - name: GitHub release
+        run: >
+          gh release create "$TAG" "${{ steps.package.outputs.zip }}"
+          --title "Random Card $TAG" --notes-file changelog.md --target "$GITHUB_SHA"
+
+      - name: Add the version to manifest.json
+        env:
+          ZIP: ${{ steps.package.outputs.zip }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          cp scripts/release.py build.yaml changelog.md "$RUNNER_TEMP/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          source_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$ZIP")"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+            python3 "$RUNNER_TEMP/release.py" manifest --build-yaml "$RUNNER_TEMP/build.yaml" --manifest manifest.json --version "$VERSION" \
+              --checksum "$CHECKSUM" --source-url "$source_url" --changelog "$(cat "$RUNNER_TEMP/changelog.md")"
+            git add manifest.json
+            git commit -m "manifest: Random Card $VERSION [skip ci]"
+            if git push origin "$BRANCH"; then
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "::error::Impossible de pousser manifest.json sur $BRANCH"
+          exit 1

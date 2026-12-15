@@ -5,6 +5,7 @@ on:
     branches: [main, 'claude/**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -18,8 +19,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Build (Release, analyzers as errors)
         run: dotnet build Jellyfin.Plugin.RandomCard.slnx -c Release
+      - name: Release script tests
+        run: |
+          pip install --quiet pyyaml
+          python3 -m unittest discover -s scripts -v
       - name: Unit tests
         run: dotnet test Jellyfin.Plugin.RandomCard.slnx -c Release --no-build --logger "trx;LogFileName=unit.trx" --results-directory TestResults
       - uses: actions/upload-artifact@v4
@@ -27,10 +35,15 @@ jobs:
         with:
           name: unit-test-results
           path: TestResults
+      - name: Package (same zip as a release)
+        run: |
+          python3 scripts/release.py package --version "$(python3 scripts/release.py version "$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)")" \
+            --dll Jellyfin.Plugin.RandomCard/bin/Release/net10.0/Jellyfin.Plugin.RandomCard.dll \
+            --out artifacts --changelog "Build ${GITHUB_SHA::7}"
       - uses: actions/upload-artifact@v4
         with:
-          name: Jellyfin.Plugin.RandomCard
-          path: Jellyfin.Plugin.RandomCard/bin/Release/net10.0/Jellyfin.Plugin.RandomCard.dll
+          name: random-card-plugin
+          path: artifacts/*.zip
 
   render-tests:
     name: Tests de rendu (Jellyfin 12.4 réel + Playwright)
@@ -50,7 +63,7 @@ jobs:
         run: tests/render/build-thirdparty.sh "$RUNNER_TEMP/thirdparty" 12.4.0
       - name: Install test tooling
         run: |
-          sudo apt-get update && sudo apt-get install -y python3-pil fonts-dejavu-core
+          sudo apt-get update && sudo apt-get install -y python3-pil python3-yaml fonts-dejavu-core
           cd tests/render && npm install --no-save playwright && npx playwright install --with-deps chromium
       - name: Pull Jellyfin image
         run: docker pull jellyfin/jellyfin:12.4

@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Render tests of the Random Card plugin on real Jellyfin servers (Docker + Playwright).",
   "scripts": {
-    "test": "node --test --test-concurrency=1 --test-reporter=spec render.test.mjs"
+    "test": "node --test --test-concurrency=1 --test-reporter=spec render.test.mjs catalog.test.mjs"
   },
   "engines": {
     "node": ">=22"

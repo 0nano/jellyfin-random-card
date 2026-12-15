@@ -61,6 +61,21 @@ et [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-tr
 
 ## Installation
 
+### Depuis le catalogue Jellyfin (recommandé)
+
+1. Tableau de bord › **Extensions** › **Catalogue** › ⚙ (dépôts) › **+**, puis ajouter :
+   - Nom : `Random Card`
+   - URL : `https://raw.githubusercontent.com/0nano/jellyfin-random-card/main/manifest.json`
+2. Installer **Random Card** depuis le catalogue (catégorie *Général*), puis redémarrer le serveur.
+
+Jellyfin propose ensuite les mises à jour automatiquement à chaque nouvelle version publiée.
+
+### Depuis une release
+
+Télécharger `random-card_<version>.zip` depuis les
+[releases GitHub](https://github.com/0nano/jellyfin-random-card/releases) et le décompresser dans
+`<dossier de données Jellyfin>/plugins/Random Card_<version>/`, puis redémarrer le serveur.
+
 ### Depuis les sources
 
 ```bash
@@ -68,8 +83,8 @@ dotnet build Jellyfin.Plugin.RandomCard/Jellyfin.Plugin.RandomCard.csproj -c Rel
 ```
 
 Copier `Jellyfin.Plugin.RandomCard/bin/Release/net10.0/Jellyfin.Plugin.RandomCard.dll` dans
-`<dossier de données Jellyfin>/plugins/RandomCard/`, puis redémarrer le serveur. Le binaire est aussi
-publié comme artefact par la CI.
+`<dossier de données Jellyfin>/plugins/RandomCard/`, puis redémarrer le serveur. Chaque build de la CI
+publie aussi le zip de l'extension comme artefact (`random-card-plugin`).
 
 ### Prérequis
 
@@ -124,8 +139,35 @@ THIRDPARTY_DIR=/tmp/thirdparty npm test
 Variables : `RANDOM_CARD_DLL`, `THIRDPARTY_DIR` (sans elle, le scénario HSS est ignoré),
 `JELLYFIN_IMAGE` (défaut `jellyfin/jellyfin:12.4`), `RENDER_WORK_DIR`.
 
-La CI (`.github/workflows/ci.yaml`) exécute la compilation, les tests unitaires et les tests de rendu,
-et publie les captures en artefact.
+Un troisième scénario (`catalog.test.mjs`) vérifie la chaîne de publication : il génère des paquets
+et un `manifest.json` avec `scripts/release.py` (versions publiées dans le désordre), les sert à un vrai
+Jellyfin 12.4, qui doit les lister de la plus récente à la plus ancienne, installer la plus récente
+depuis le catalogue et la charger après redémarrage. Les tests du script lui-même :
+`python3 -m unittest discover -s scripts`.
+
+## Intégration continue et publication
+
+- **CI** (`.github/workflows/ci.yaml`) — à chaque push et pull request : compilation (analyseurs en
+  erreur), tests du script de release, tests unitaires, tests de rendu ; publie le zip de l'extension,
+  les résultats et les captures en artefacts.
+- **Release** (`.github/workflows/release.yaml`) — déclenchée par un tag `vX.Y.Z` ou à la main
+  (*Actions › Release › Run workflow*, avec la version et des notes facultatives) :
+  1. relance toute la CI ;
+  2. compile l'extension avec ce numéro de version ;
+  3. crée la release GitHub avec `random-card_X.Y.Z.0.zip` (DLL + `meta.json`) ;
+  4. ajoute la version à [`manifest.json`](manifest.json) sur la branche par défaut (version,
+     notes, ABI cible, URL du zip, somme MD5, date). Les versions y sont **triées de la plus récente
+     à la plus ancienne** ; republier une version la remplace.
+
+  Notes de version : celles saisies à la main, sinon le message du tag annoté, sinon la liste des
+  commits depuis la version précédente.
+
+  ```bash
+  git tag -a v1.1.0 -m "Nouveautés de la 1.1.0" && git push origin v1.1.0
+  ```
+
+  Le workflow pousse `manifest.json` sur la branche par défaut avec le `GITHUB_TOKEN` : si cette
+  branche est protégée, autoriser GitHub Actions à y pousser.
 
 ## Licence
 

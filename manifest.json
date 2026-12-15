@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "4b29818b-39e3-4ba4-828a-cc1e8075f8b4",
+    "name": "Random Card",
+    "description": "Ajoute une card dans la section « Mes médias » (My Media) de la page d'accueil. Un clic ouvre une page permettant de trouver un film ou une série : par genres, par similarité avec des titres appréciés (genres, acteurs, sociétés de production, thématiques), selon l'historique de l'utilisateur (recommandation) ou de manière 100 % aléatoire. Compatible avec ou sans Home Screen Sections et File Transformation.",
+    "overview": "Ajoute une card « Aléatoire » dans « Mes médias » pour trouver un film ou une série au hasard.",
+    "owner": "0nano",
+    "category": "General",
+    "versions": []
+  }
+]
