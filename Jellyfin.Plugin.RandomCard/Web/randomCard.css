@@ -96,8 +96,63 @@
 }
 
 .randomCardPage {
+    /* Positioned, like the pages of the Jellyfin router: painted above the fixed background of
+       Jellyfin (.backgroundContainer, opaque in the TV layout), which would hide the texts otherwise. */
+    position: relative;
     min-height: 100vh;
     box-sizing: border-box;
+}
+
+/* TV layout (LG webOS, Tizen, Android TV): the Jellyfin header is in the flow of the page, not fixed
+   above it, so the room kept for it by .libraryPage would only be an empty band. */
+html.layout-tv .randomCardPage.libraryPage.noSecondaryNavPage {
+    padding-top: 0.5em !important;
+}
+
+html.layout-tv .randomCardPage-header {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+/* The focused tab grows (scale 1.3, jellyfin-web): no clipping, no scrolling with a remote. */
+html.layout-tv .randomCardPage .randomCard-tabs.sectionTabs {
+    overflow: visible;
+    margin: 0.25em 0 0.25em;
+}
+
+html.layout-tv .randomCardPage .randomCard-tabs .emby-tabs-slider {
+    flex-wrap: wrap;
+}
+
+html.layout-tv .randomCardPage .randomCard-filters {
+    margin-top: 0.5em;
+}
+
+/* Focus with a remote / keyboard. In the TV layout jellyfin-web highlights the focused buttons and cards
+   (show-focus, .card:focus); these rules only complete what it leaves without highlight. */
+html.layout-tv .randomCardPage .emby-checkbox:focus + .checkboxLabel,
+html.layout-tv .randomCardPage .emby-checkbox:focus ~ .randomCard-count {
+    color: var(--jf-palette-secondary-main, var(--accentColor, #00a4dc));
+}
+
+html.layout-tv .randomCardPage .emby-checkbox-label:focus-within {
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 0.3em;
+}
+
+html:not(.layout-tv) .randomCardPage .emby-button:focus-visible,
+html:not(.layout-tv) .randomCardPage .paper-icon-button-light:focus-visible,
+html:not(.layout-tv) .randomCardPage .cardImageContainer:focus-visible,
+html:not(.layout-tv) .randomCardPage .emby-checkbox-label:focus-within,
+html:not(.layout-tv) [data-random-card] .randomCard-image:focus-visible,
+html:not(.layout-tv) [data-random-card='button']:focus-visible {
+    /* !important: jellyfin-web removes the outline of these elements (outline: none !important). */
+    outline: 0.15em solid var(--jf-palette-secondary-main, var(--accentColor, #00a4dc)) !important;
+    outline-offset: 0.15em;
+}
+
+html:not(.layout-tv) [data-random-card] .randomCard-image:focus-visible {
+    outline-offset: -0.15em;
 }
 
 /* Fallback when no Jellyfin page can host it. */

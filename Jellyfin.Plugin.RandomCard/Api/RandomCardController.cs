@@ -177,6 +177,7 @@ public class RandomCardController : ControllerBase
         }
 
         Response.Headers.CacheControl = "no-cache";
+        Response.Headers.XContentTypeOptions = "nosniff";
         return File(resource, contentType);
     }
 }

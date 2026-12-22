@@ -12,8 +12,8 @@ fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 /**
  * Opens a browser context logged in on the Jellyfin web client.
  */
-export async function openSession(browser, baseUrl, { locale = 'fr-FR', viewport = { width: 1400, height: 900 }, device } = {}) {
-    const context = await browser.newContext(device ? { ...devices[device], locale } : { viewport, locale });
+export async function openSession(browser, baseUrl, { locale = 'fr-FR', viewport = { width: 1400, height: 900 }, device, user = 'admin', password = 'admin', userAgent } = {}) {
+    const context = await browser.newContext(device ? { ...devices[device], locale } : { viewport, locale, ...(userAgent ? { userAgent } : {}) });
     const page = await context.newPage();
     // errors: raised by the Random Card script; allErrors: every uncaught error of the page.
     const errors = [];
@@ -31,11 +31,14 @@ export async function openSession(browser, baseUrl, { locale = 'fr-FR', viewport
     });
     await page.goto(`${baseUrl}/web/#/login`);
     await page.waitForSelector('#loginPage', { timeout: 60000 });
-    if (!(await page.isVisible('#txtManualName'))) {
-        await page.click('.btnManual');
+    // The login page shows the user list or the manual form, depending on the server and the layout.
+    const manual = page.locator('#txtManualName');
+    await page.locator('#txtManualName:visible, .btnManual:visible').first().waitFor({ timeout: 60000 });
+    if (!(await manual.isVisible())) {
+        await page.locator('.btnManual:visible').click();
     }
-    await page.fill('#txtManualName', 'admin');
-    await page.fill('#txtManualPassword', 'admin');
+    await page.fill('#txtManualName', user);
+    await page.fill('#txtManualPassword', password);
     await page.click('.manualLoginForm button[type=submit]');
     await page.waitForURL(/#\/home/, { timeout: 60000 });
     return { context, page, errors, allErrors };
@@ -90,7 +93,11 @@ export async function readResult(page) {
 
 /** Ticks or unticks a genre of the "genres" mode. */
 export async function setGenre(page, genre, checked) {
-    const id = await page.getAttribute(`.randomCard-genres input[data-genre="${genre}"]`, 'id');
+    const id = await page.$$eval('.randomCard-genres input[data-genre]', (inputs, name) =>
+        (inputs.find((i) => i.getAttribute('data-genre') === name) || {}).id, genre);
+    if (!id) {
+        throw new Error(`Genre not found: ${genre}`);
+    }
     await setCheckbox(page, id, checked);
 }
 

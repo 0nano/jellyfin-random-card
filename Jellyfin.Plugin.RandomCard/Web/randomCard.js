@@ -152,6 +152,22 @@
         return arg === undefined ? value : value.replace('{0}', String(arg));
     }
 
+    /** True in the Jellyfin TV layout (LG webOS, Samsung Tizen, Android TV...). */
+    function isTv() {
+        return document.documentElement.classList.contains('layout-tv');
+    }
+
+    /**
+     * jellyfin-web adds "show-focus" to its buttons in the TV layout (emby-button, paper-icon-button-light,
+     * cards): that class carries the focus highlight of the themes.
+     */
+    function addTvFocus(node) {
+        if (isTv() && /(^|\s)(emby-button|paper-icon-button-light|card)(\s|$)/.test(node.className)) {
+            node.classList.add('show-focus');
+        }
+        return node;
+    }
+
     function el(tag, attrs, children) {
         var node = document.createElement(tag);
         if (attrs) {
@@ -179,6 +195,9 @@
             }
             node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
         });
+        if (tag === 'button') {
+            addTvFocus(node);
+        }
         return node;
     }
 
@@ -405,11 +424,14 @@
             overlay.push(el('span', { className: 'randomCard-label', text: label }));
         }
 
-        var imageContainer = el('a', {
-            href: '#',
+        // In the TV layout the cards are <button> elements, focused as a whole (.card:focus), with nothing
+        // focusable inside. Elsewhere the image is a link, as in the library cards.
+        var asButton = sibling ? sibling.tagName === 'BUTTON' : isTv();
+        var imageContainer = el(asButton ? 'div' : 'a', {
+            href: asButton ? null : '#',
             className: 'cardImageContainer coveredImage cardContent randomCard-image',
-            'aria-label': t('cardAria'),
-            title: label
+            'aria-label': asButton ? null : t('cardAria'),
+            title: asButton ? null : label
         }, [el('div', { className: 'randomCard-overlay' }, overlay)]);
         if (image) {
             imageContainer.style.backgroundImage = 'url("' + imageUrl(image.ItemId, image.ImageType, 640) + '")';
@@ -426,17 +448,21 @@
         if (hasFooter) {
             var footerClass = siblingText ? siblingText.className : 'cardText cardTextCentered cardText-first';
             boxChildren.push(el('div', { className: footerClass }, [
-                el('bdi', {}, [el('a', {
-                    href: '#',
+                el('bdi', {}, [el(asButton ? 'span' : 'a', {
+                    href: asButton ? null : '#',
+                    tabindex: asButton ? null : '-1',
                     className: 'itemAction textActionButton randomCard-title',
                     text: showsText(settings) ? label : ' '
                 })])
             ]));
         }
 
-        var card = el('div', {
+        var card = el(asButton ? 'button' : 'div', {
+            type: asButton ? 'button' : null,
             className: cardClass.replace(/\bcard-withuserdata\b/g, '') + ' randomCard',
-            'data-action': 'none'
+            'data-action': 'none',
+            'aria-label': asButton ? t('cardAria') : null,
+            title: asButton ? label : null
         }, [el('div', { className: boxClass }, boxChildren)]);
         // Themes size and style the library cards through these attributes
         // (e.g. .overflowBackdropCard[data-type="CollectionFolder"] .cardPadder-overflowBackdrop).
@@ -583,7 +609,7 @@
     }
 
     function select(id, label, options, onChange) {
-        var input = el('select', { id: id, className: 'emby-select-withcolor emby-select', onchange: onChange },
+        var input = el('select', { id: id, className: 'emby-select-withcolor emby-select' + (isTv() ? ' emby-select-focusscale' : ''), onchange: onChange },
             options.map(function (option) { return el('option', { value: option[0], text: option[1] }); }));
         return el('div', { className: 'selectContainer' }, [
             el('label', { className: 'selectLabel', 'for': id, text: label }),
@@ -603,11 +629,13 @@
 
     /** A card built like jellyfin-web's cardBuilder ("portrait" shape). */
     function itemCard(item, options) {
-        var imageContainer = el('a', {
-            href: '#',
+        // TV layout: the whole card is the button (focus highlight of the themes, no nested focusable).
+        var tv = isTv() && !!options.onClick;
+        var imageContainer = el(tv ? 'div' : 'a', {
+            href: tv ? null : '#',
             className: 'cardImageContainer coveredImage cardContent',
-            'aria-label': item.Name,
-            onclick: function (e) {
+            'aria-label': tv ? null : item.Name,
+            onclick: tv ? null : function (e) {
                 e.preventDefault();
                 options.onClick(item);
             }
@@ -621,7 +649,7 @@
             el('div', { className: 'cardPadder cardPadder-portrait' }),
             imageContainer
         ]);
-        if (options.overlayIcon) {
+        if (options.overlayIcon && !tv) {
             scalable.appendChild(el('div', { className: 'cardOverlayContainer randomCard-cardOverlay' }, [
                 el('button', {
                     type: 'button',
@@ -637,9 +665,15 @@
             ]));
         }
         var secondary = [item.Year, item.Kind === 'Series' ? t('series') : t('movie')].filter(Boolean).join(' • ');
-        return el('div', {
-            className: 'card portraitCard card-hoverable ' + (options.className || ''),
-            'data-item-id': item.ItemId
+        return el(tv ? 'button' : 'div', {
+            type: tv ? 'button' : null,
+            className: 'card portraitCard ' + (tv ? '' : 'card-hoverable ') + (options.className || ''),
+            'data-item-id': item.ItemId,
+            'aria-label': tv ? (options.overlayTitle ? options.overlayTitle + ' : ' : '') + item.Name : null,
+            onclick: tv ? function (e) {
+                e.preventDefault();
+                options.onClick(item);
+            } : null
         }, [el('div', { className: 'cardBox cardBox-bottompadded' }, [
             scalable,
             el('div', { className: 'cardText cardTextCentered cardText-first' }, [el('bdi', { text: item.Name })]),
@@ -839,7 +873,9 @@
         if (modes.length) {
             selectTab(modes[0].id);
         }
-        backButton.focus({ preventScroll: true });
+        // With a remote control the focus starts on the first tab, as on the Jellyfin pages.
+        var firstFocus = isTv() ? slider.querySelector('.emby-tab-button-active') : null;
+        (firstFocus || backButton).focus({ preventScroll: true });
 
         // Refresh settings in background (the page may have been opened before they were loaded).
         loadSettings().catch(function () { /* ignored */ });

@@ -111,6 +111,24 @@ export class Jellyfin {
         return views.Items.find((view) => view.Name === name);
     }
 
+    /** Creates a user (not an administrator) and returns its id. */
+    async createUser(name, password) {
+        const user = await this.post('/Users/New', { Name: name, Password: password });
+        return user.Id;
+    }
+
+    /** Changes the policy of a user (library access, administrator...). */
+    async setUserPolicy(userId, changes) {
+        const user = await this.get(`/Users/${userId}`);
+        await this.post(`/Users/${userId}/Policy`, { ...user.Policy, ...changes });
+    }
+
+    /** Changes the metadata of an item (name, genres...). */
+    async updateItem(itemId, changes) {
+        const item = await this.get(`/Items/${itemId}?userId=${this.userId}`);
+        await this.post(`/Items/${itemId}`, { ...item, ...changes, LockData: true });
+    }
+
     async findItem(name, type) {
         const query = new URLSearchParams({ searchTerm: name, includeItemTypes: type, recursive: 'true', userId: this.userId });
         const result = await this.get(`/Items?${query}`);
