@@ -27,7 +27,7 @@ public sealed class JellyfinMediaCatalog : IMediaCatalog
     private readonly IUserManager _userManager;
     private readonly IUserDataManager _userDataManager;
     private readonly Func<PluginConfiguration> _configuration;
-    private readonly ConcurrentDictionary<(Guid User, MediaKind Kind, bool People), (DateTime At, IReadOnlyList<MediaCandidate> Items)> _cache = new();
+    private readonly ConcurrentDictionary<(Guid User, MediaKind Kind, bool People, string Libraries), (DateTime At, IReadOnlyList<MediaCandidate> Items)> _cache = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="JellyfinMediaCatalog"/> class.
@@ -51,7 +51,8 @@ public sealed class JellyfinMediaCatalog : IMediaCatalog
     /// <inheritdoc />
     public IReadOnlyList<MediaCandidate> GetCandidates(Guid userId, MediaKind kind, bool includePeople)
     {
-        var key = (userId, kind, includePeople);
+        // The selected libraries are part of the key: a change of the settings applies at once.
+        var key = (userId, kind, includePeople, string.Join(',', LibraryIds()));
         if (_cache.TryGetValue(key, out var cached) && DateTime.UtcNow - cached.At < _cacheDuration)
         {
             return cached.Items;
@@ -63,7 +64,13 @@ public sealed class JellyfinMediaCatalog : IMediaCatalog
             return Array.Empty<MediaCandidate>();
         }
 
-        var items = _libraryManager.GetItemList(CreateQuery(user, kind));
+        var query = CreateQuery(user, kind);
+        if (query is null)
+        {
+            return Array.Empty<MediaCandidate>();
+        }
+
+        var items = _libraryManager.GetItemList(query);
         var watchedSeries = kind == MediaKind.Movie ? new Dictionary<Guid, DateTime?>() : GetWatchedSeries(user, int.MaxValue);
         var result = ToCandidates(user, items, includePeople, watchedSeries);
         _cache[key] = (DateTime.UtcNow, result);
@@ -83,17 +90,23 @@ public sealed class JellyfinMediaCatalog : IMediaCatalog
         if (kind != MediaKind.Series)
         {
             var query = CreateQuery(user, MediaKind.Movie);
-            query.IsPlayed = true;
-            query.OrderBy = new[] { (ItemSortBy.DatePlayed, SortOrder.Descending) };
-            query.Limit = limit;
-            history.AddRange(_libraryManager.GetItemList(query).Select(i => (i, (DateTime?)null)));
+            if (query is not null)
+            {
+                query.IsPlayed = true;
+                query.OrderBy = new[] { (ItemSortBy.DatePlayed, SortOrder.Descending) };
+                query.Limit = limit;
+                history.AddRange(_libraryManager.GetItemList(query).Select(i => (i, (DateTime?)null)));
+            }
         }
 
         var watchedSeries = new Dictionary<Guid, DateTime?>();
         if (kind != MediaKind.Movie)
         {
             watchedSeries = GetWatchedSeries(user, limit);
-            var allowedSeries = _libraryManager.GetItemList(CreateQuery(user, MediaKind.Series)).ToDictionary(s => s.Id);
+            var seriesQuery = CreateQuery(user, MediaKind.Series);
+            var allowedSeries = seriesQuery is null
+                ? new Dictionary<Guid, BaseItem>()
+                : _libraryManager.GetItemList(seriesQuery).ToDictionary(s => s.Id);
             foreach (var (seriesId, lastPlayed) in watchedSeries)
             {
                 if (allowedSeries.TryGetValue(seriesId, out var series))
@@ -121,6 +134,11 @@ public sealed class JellyfinMediaCatalog : IMediaCatalog
         }
 
         var query = CreateQuery(user, kind);
+        if (query is null)
+        {
+            return Array.Empty<MediaCandidate>();
+        }
+
         query.SearchTerm = term.Trim();
         query.Limit = Math.Clamp(limit, 1, 50);
         return ToCandidates(user, _libraryManager.GetItemList(query), false, new Dictionary<Guid, DateTime?>());
@@ -142,7 +160,32 @@ public sealed class JellyfinMediaCatalog : IMediaCatalog
 
     private User? GetUser(Guid userId) => userId == Guid.Empty ? null : _userManager.GetUserById(userId);
 
-    private InternalItemsQuery CreateQuery(User user, MediaKind kind)
+    /// <summary>
+    /// Restricts the libraries selected in the plugin settings to the libraries the user can access.
+    /// </summary>
+    /// <param name="included">The libraries selected in the settings (empty: all).</param>
+    /// <param name="userLibraries">The libraries the user can access.</param>
+    /// <returns>The libraries to query: empty when the settings select none (no restriction).</returns>
+    internal static Guid[] RestrictToUserLibraries(IReadOnlyCollection<Guid> included, IEnumerable<Guid> userLibraries)
+    {
+        if (included.Count == 0)
+        {
+            return Array.Empty<Guid>();
+        }
+
+        var allowed = new HashSet<Guid>(userLibraries);
+        return included.Where(allowed.Contains).ToArray();
+    }
+
+    /// <summary>
+    /// Creates the query of the medias of a user, or null when the user can access none of the selected libraries.
+    /// </summary>
+    /// <remarks>
+    /// Jellyfin applies the library access of the user only when the query has no ancestor: the selected
+    /// libraries are therefore intersected with the libraries of the user before being used as ancestors.
+    /// The parental control (ratings, blocked tags) is applied by <see cref="InternalItemsQuery(User)"/>.
+    /// </remarks>
+    private InternalItemsQuery? CreateQuery(User user, MediaKind kind)
     {
         var query = new InternalItemsQuery(user)
         {
@@ -152,14 +195,23 @@ public sealed class JellyfinMediaCatalog : IMediaCatalog
             DtoOptions = new DtoOptions(true)
         };
 
-        var libraries = LibraryIds();
-        if (libraries.Length > 0)
+        var included = LibraryIds();
+        if (included.Length > 0)
         {
-            query.AncestorIds = libraries;
+            var allowed = RestrictToUserLibraries(included, UserLibraryIds(user));
+            if (allowed.Length == 0)
+            {
+                return null;
+            }
+
+            query.AncestorIds = allowed;
         }
 
         return query;
     }
+
+    private IEnumerable<Guid> UserLibraryIds(User user)
+        => _libraryManager.GetUserRootFolder().GetChildren(user, true).Select(folder => folder.Id);
 
     private Guid[] LibraryIds()
         => (_configuration().IncludedLibraryIds ?? Array.Empty<string>())

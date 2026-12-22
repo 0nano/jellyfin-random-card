@@ -12,6 +12,21 @@ namespace Jellyfin.Plugin.RandomCard.Services;
 /// </summary>
 public sealed class RandomMediaService
 {
+    /// <summary>Maximum number of genres of a request.</summary>
+    internal const int MaxGenres = 100;
+
+    /// <summary>Maximum length of a genre name.</summary>
+    internal const int MaxGenreLength = 200;
+
+    /// <summary>Maximum number of liked titles of a request.</summary>
+    internal const int MaxSeeds = 50;
+
+    /// <summary>Maximum number of excluded titles of a request ("another one").</summary>
+    internal const int MaxExcludedItems = 1000;
+
+    /// <summary>Maximum length of a search term.</summary>
+    internal const int MaxSearchTermLength = 100;
+
     private readonly IMediaCatalog _catalog;
     private readonly IRandomSource _random;
     private readonly SuggestionEngine _engine;
@@ -154,7 +169,7 @@ public sealed class RandomMediaService
     /// <param name="kind">The kind.</param>
     /// <returns>The results.</returns>
     public IReadOnlyList<SearchResultDto> Search(Guid userId, string term, MediaKind kind)
-        => _catalog.Search(userId, term, kind, 20)
+        => _catalog.Search(userId, term.Length > MaxSearchTermLength ? term[..MaxSearchTermLength] : term, kind, 20)
             .Select(c => new SearchResultDto(c.Id, c.Name, c.Kind, c.Year, c.HasPrimary))
             .ToList();
 
@@ -169,6 +184,7 @@ public sealed class RandomMediaService
     public Suggestion? Suggest(Guid userId, SuggestRequestDto request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ValidateSizes(request);
         var config = _configuration();
         if (!IsModeEnabled(config, request.Mode))
         {
@@ -228,6 +244,28 @@ public sealed class RandomMediaService
 
             default:
                 return _engine.PickRandom(_catalog.GetCandidates(userId, request.Kind, false), criteria, SuggestionMode.Random);
+        }
+    }
+
+    /// <summary>
+    /// Rejects oversized requests (they would only cost CPU and memory).
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <exception cref="ArgumentException">When a list is too long.</exception>
+    internal static void ValidateSizes(SuggestRequestDto request)
+    {
+        if ((request.Genres?.Length ?? 0) > MaxGenres
+            || (request.SeedItemIds?.Length ?? 0) > MaxSeeds
+            || (request.ExcludeItemIds?.Length ?? 0) > MaxExcludedItems
+            || (request.Genres ?? Array.Empty<string>()).Any(g => g is not null && g.Length > MaxGenreLength))
+        {
+            throw new ArgumentException("The request is too large.", nameof(request));
+        }
+
+        if (!Enum.IsDefined(request.Mode) || !Enum.IsDefined(request.Kind)
+            || double.IsNaN(request.MinCommunityRating) || double.IsInfinity(request.MinCommunityRating))
+        {
+            throw new ArgumentException("The request is invalid.", nameof(request));
         }
     }
 

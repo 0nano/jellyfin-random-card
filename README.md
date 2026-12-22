@@ -61,6 +61,46 @@ La page de configuration, son HTML, son CSS et la sauvegarde suivent le
 `ApiClient.getPluginConfiguration` / `updatePluginConfiguration`, classes `emby-*` natives). La carte
 réutilise les classes des cartes voisines de Mes médias pour hériter du style du thème.
 
+## Télécommande et clavier (LG webOS, Tizen, Android TV)
+
+Dans la disposition TV de Jellyfin (`layout-tv`, détectée automatiquement sur LG webOS, etc.) :
+
+- la carte « Aléatoire » est un `button.card.show-focus` comme les cartes de médiathèque voisines :
+  on l'atteint avec les flèches, elle reçoit **le même cadre de sélection** que les autres et OK
+  ouvre la page ;
+- dans la page, le focus démarre sur le premier onglet ; onglets, boutons, liste, cases à cocher,
+  résultats de recherche, titres aimés et affiche du résultat sont tous navigables aux flèches avec
+  le surlignage natif de Jellyfin (`show-focus`, `.card:focus`, `emby-select-focusscale`) ; la touche
+  retour ferme la page et rend le focus à la carte ;
+- l'en-tête Jellyfin n'étant pas fixe en TV, la page ne garde pas d'espace vide au-dessus du titre,
+  et elle est positionnée au-dessus du fond opaque de Jellyfin (sans quoi le titre et les titres de
+  section y étaient masqués, d'où des « trous » dans la page).
+
+Au clavier sur ordinateur, les éléments focalisés (carte comprise) ont un contour visible
+(`:focus-visible`).
+
+| Carte sélectionnée à la télécommande | Page en disposition TV |
+| --- | --- |
+| ![](docs/screenshots/tv-card-focused.png) | ![](docs/screenshots/tv-page.png) |
+
+## Sécurité
+
+- Toutes les routes exigent une session Jellyfin, sauf `ClientScript` / `ClientStyle` (fichiers
+  statiques, servis avec `X-Content-Type-Options: nosniff`) ; l'analyse des médiathèques est réservée
+  aux administrateurs.
+- Un utilisateur ne voit **que les médias des médiathèques auxquelles il a accès** (et le contrôle
+  parental s'applique) : carte, genres, recherche, suggestions, titres aimés, historique. Quand les
+  paramètres limitent l'extension à certaines médiathèques, celles-ci sont croisées avec celles de
+  l'utilisateur (Jellyfin ne filtre plus lui-même dans ce cas).
+- Tailles des requêtes bornées (genres, titres aimés, titres exclus, terme de recherche) ; valeurs
+  d'énumération et nombres invalides refusés (400).
+- Le client n'insère jamais de HTML issu du serveur : titres, genres, résumés sont posés en
+  `textContent` ; la page de configuration échappe les noms de médiathèques et de genres.
+
+Ces points sont couverts par des tests unitaires (`SecurityTests`) et de rendu (requêtes anonymes ou
+avec un faux jeton, utilisateur restreint à une médiathèque, utilisateur non administrateur,
+métadonnées contenant du HTML/JavaScript).
+
 ## Compatibilité Home Screen Sections / File Transformation
 
 L'extension fonctionne **avec ou sans** [Home Screen Sections](https://github.com/IAmParadox27/jellyfin-plugin-home-sections)
@@ -131,14 +171,16 @@ dotnet test Jellyfin.Plugin.RandomCard.slnx
 Moteur de suggestion (filtres, similarité, historique, repli aléatoire), service, injection (injecteur
 HTML, callback File Transformation, middleware), conformité au template (build.yaml, ressources
 embarquées, chaque paramètre a un champ dans la page, options des listes = enums, sérialisation XML,
-routes appelées par le JS = routes du contrôleur).
+routes appelées par le JS = routes du contrôleur), sécurité (autorisations de chaque route, accès
+aux médiathèques par utilisateur, limites des requêtes, aucun HTML construit à partir des données).
 
 ### Tests de rendu (obligatoires)
 
 Ils démarrent de **vrais serveurs Jellyfin 12.4** dans Docker avec une médiathèque fictive générée
 (films et séries avec genres, acteurs, studios, tags, images), puis pilotent Chromium avec Playwright :
 présence et style de la carte, ouverture de la page, les quatre modes, paramètres (chargement,
-sauvegarde, effet sur la carte), variantes d'affichage, vue *boutons*, anglais, mobile — puis le même
+sauvegarde, effet sur la carte), variantes d'affichage, vue *boutons*, anglais, mobile, **TV LG webOS**
+(navigation aux flèches, focus visible, espacements) et clavier, **sécurité** — puis le même
 scénario avec **Home Screen Sections + File Transformation + Plugin Pages** compilés depuis leurs
 sources. Les captures sont écrites dans `tests/render/output/`.
 

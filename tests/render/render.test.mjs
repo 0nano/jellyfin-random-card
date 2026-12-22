@@ -11,8 +11,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { prepareMedia, startServer, stopServer } from './lib/server.mjs';
+import { Jellyfin } from './lib/jellyfin.mjs';
 import { addSeed, chromium, goHome, openSession, readResult, screenshot, setCheckbox, setGenre } from './lib/browser.mjs';
 
+const WEBOS_UA = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0.4606.128 Safari/537.36 WebAppManager';
 const PLUGIN_ID = '4b29818b-39e3-4ba4-828a-cc1e8075f8b4';
 const HSS_ID = 'b8298e01-2697-407a-b44d-aa8dc795e850';
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -490,7 +492,8 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
             assert.deepEqual(buttons.errors, []);
         } finally {
             await buttons.context.close();
-            delete prefs.CustomPrefs.homesection0;
+            // Back to the default "My media" cards (a missing key keeps the previous value on the server).
+            prefs.CustomPrefs.homesection0 = 'smalllibrarytiles';
             await server.jf.post(url, prefs);
         }
     });
@@ -525,6 +528,324 @@ describe('Jellyfin 12.4 without Home Screen Sections / File Transformation', () 
             assert.deepEqual(mobile.errors, []);
         } finally {
             await mobile.context.close();
+        }
+    });
+
+    // ------------------------------------------------------------ TV (LG webOS)
+
+    describe('TV layout (LG webOS, remote control)', () => {
+        let tv;
+        const focused = (page) => page.evaluate(() => {
+            const a = document.activeElement;
+            return {
+                tag: a.tagName,
+                card: !!a.closest('[data-random-card]'),
+                isCardRoot: a.hasAttribute('data-random-card'),
+                classes: a.className,
+                text: (a.textContent || '').trim()
+            };
+        });
+        const press = async (page, key, times = 1) => {
+            for (let i = 0; i < times; i++) {
+                await page.keyboard.press(key);
+                await page.waitForTimeout(150);
+            }
+        };
+        /** The visual state of an element (and of its card image), to compare focused / not focused. */
+        const look = (page, handle) => page.evaluate((e) => {
+            const s = getComputedStyle(e);
+            const scalable = e.querySelector('.cardScalable');
+            const label = e.parentElement && e.parentElement.querySelector('.checkboxLabel');
+            return JSON.stringify({
+                bg: s.backgroundColor, color: s.color, transform: s.transform, outline: s.outlineStyle + s.outlineColor,
+                border: s.borderColor, card: scalable ? getComputedStyle(scalable).borderColor : null,
+                label: e.type === 'checkbox' && label ? getComputedStyle(label).color : null
+            });
+        }, handle);
+        async function assertFocusVisible(page, locator, name) {
+            const handle = await locator.elementHandle();
+            await page.evaluate(() => document.activeElement && document.activeElement.blur());
+            await page.waitForTimeout(250);
+            const before = await look(page, handle);
+            await handle.focus();
+            await page.waitForTimeout(350);
+            const after = await look(page, handle);
+            assert.notEqual(after, before, `${name}: no visible focus`);
+        }
+
+        before(async () => {
+            tv = await openSession(browser, server.baseUrl, { userAgent: WEBOS_UA, viewport: { width: 1920, height: 1080 } });
+            await waitForCard(tv.page);
+        });
+
+        after(async () => {
+            await tv?.context.close();
+        });
+
+        test('the TV layout of Jellyfin is used', async () => {
+            assert.match(await tv.page.evaluate(() => document.documentElement.className), /layout-tv/);
+        });
+
+        test('the card is reached with the arrows and highlighted like the library cards', async () => {
+            const { page } = tv;
+            const card = page.locator('[data-random-card]');
+            const sibling = page.locator('.itemsContainer:has(> [data-random-card]) > .card:not([data-random-card])').first();
+            // Same element as the library cards: a button focused as a whole, nothing focusable inside.
+            assert.equal(await card.evaluate((e) => e.tagName), await sibling.evaluate((e) => e.tagName));
+            assert.match(await card.getAttribute('class'), /show-focus/);
+            assert.equal(await card.locator('a, button, [tabindex]').count(), 0);
+
+            await sibling.focus();
+            const siblingFocused = await page.evaluate(() => getComputedStyle(document.activeElement.querySelector('.cardScalable')).borderColor);
+            let reached = false;
+            for (let i = 0; i < 8 && !reached; i++) {
+                await press(page, 'ArrowRight');
+                reached = (await focused(page)).isCardRoot;
+            }
+            assert.ok(reached, 'the card is reached with the right arrow');
+            const style = await page.evaluate(() => {
+                const c = document.activeElement;
+                const other = c.parentElement.querySelector('.card:not([data-random-card])');
+                return {
+                    focused: getComputedStyle(c.querySelector('.cardScalable')).borderColor,
+                    unfocused: getComputedStyle(other.querySelector('.cardScalable')).borderColor
+                };
+            });
+            assert.equal(style.focused, siblingFocused, 'same highlight as a focused library card');
+            assert.notEqual(style.focused, style.unfocused);
+            await screenshot(page, 'tv-card-focused');
+        });
+
+        test('OK opens the page: no empty band, every text visible, the focus on the first tab', async () => {
+            const { page } = tv;
+            await press(page, 'Enter');
+            await page.waitForSelector('.randomCardPage');
+            await page.waitForTimeout(500);
+            assert.match((await focused(page)).classes, /emby-tab-button-active/);
+            const layout = await page.evaluate(() => {
+                const header = [...document.querySelectorAll('.MuiAppBar-root, .skinHeader')]
+                    .map((h) => h.getBoundingClientRect()).filter((r) => r.height > 0)[0];
+                const box = (s) => document.querySelector(s).getBoundingClientRect();
+                // The element really painted at the middle of a text (not hidden by the fixed background).
+                const visible = (s) => {
+                    const e = document.querySelector(s);
+                    const r = e.getBoundingClientRect();
+                    const hit = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2);
+                    return !!hit && (hit === e || e.contains(hit));
+                };
+                return {
+                    headerBottom: header.bottom,
+                    title: box('.randomCardPage-title'),
+                    tabs: box('.randomCard-tabs'),
+                    filters: box('.randomCard-filters'),
+                    visible: ['.randomCardPage-title', '.randomCard-panel:not(.hide) .sectionTitle', '.randomCard-panel:not(.hide) .fieldDescription', '.selectLabel']
+                        .filter((s) => !visible(s))
+                };
+            });
+            assert.deepEqual(layout.visible, [], 'texts hidden by the background of Jellyfin');
+            assert.ok(layout.title.top - layout.headerBottom < 60, `space between the header and the title: ${layout.title.top - layout.headerBottom}px`);
+            assert.ok(layout.tabs.top - layout.title.bottom < 40, `space between the title and the tabs: ${layout.tabs.top - layout.title.bottom}px`);
+            assert.ok(layout.filters.top - layout.tabs.bottom < 40, `space between the tabs and the filters: ${layout.filters.top - layout.tabs.bottom}px`);
+            await screenshot(page, 'tv-page');
+        });
+
+        test('every element of the page shows the focus, and the page is usable with the arrows only', async () => {
+            const { page } = tv;
+            await assertFocusVisible(page, page.locator('.randomCard-tab[data-tab="similar"]'), 'tab');
+            await assertFocusVisible(page, page.locator('.randomCard-back'), 'back button');
+            await assertFocusVisible(page, page.locator('#randomCardKind'), 'select');
+            await assertFocusVisible(page, page.locator('#randomCardExcludePlayed'), 'checkbox');
+            await assertFocusVisible(page, page.locator('#randomCardMatchAll'), '"all genres" checkbox');
+            await assertFocusVisible(page, page.locator('.randomCard-genres input[data-genre]').first(), 'genre');
+
+            // Arrows only: to the "100 % random" tab, OK, down to the button, OK.
+            await page.locator('.randomCard-tab').first().focus();
+            await press(page, 'ArrowRight', 3);
+            assert.equal((await focused(page)).text, '100 % aléatoire');
+            await press(page, 'Enter');
+            let reached = false;
+            for (let i = 0; i < 6 && !reached; i++) {
+                await press(page, 'ArrowDown');
+                reached = /randomCard-go/.test((await focused(page)).classes);
+            }
+            assert.ok(reached, 'the button of the mode is reached with the arrows');
+            await assertFocusVisible(page, page.locator('[data-panel="random"] .randomCard-go'), 'action button');
+            await page.locator('[data-panel="random"] .randomCard-go').focus();
+            await press(page, 'Enter');
+            await page.waitForSelector('.randomCard-resultCard');
+            await assertFocusVisible(page, page.locator('.randomCard-resultPoster'), 'poster of the suggestion');
+            await assertFocusVisible(page, page.locator('.randomCard-open'), '"Voir la fiche"');
+            await assertFocusVisible(page, page.locator('.randomCard-another'), '"Un autre"');
+            await screenshot(page, 'tv-result');
+
+            // Search results and liked titles are cards focused as a whole and chosen with OK.
+            await page.click('[data-tab="similar"]');
+            await page.fill('#randomCardSearch', 'Étoiles');
+            const result = page.locator('.randomCard-searchResult').first();
+            await result.waitFor();
+            assert.equal(await result.evaluate((e) => e.tagName), 'BUTTON');
+            assert.equal(await result.locator('a, button').count(), 0);
+            await assertFocusVisible(page, result, 'search result');
+            await result.focus();
+            await press(page, 'Enter');
+            await page.locator('.randomCard-seed').first().waitFor();
+            await assertFocusVisible(page, page.locator('.randomCard-seed').first(), 'liked title');
+        });
+
+        test('the back key of the remote closes the page and gives the focus back to the card', async () => {
+            const { page } = tv;
+            await press(page, 'Escape');
+            await page.waitForSelector('.randomCardPage', { state: 'detached' });
+            assert.ok((await focused(page)).isCardRoot);
+            assert.deepEqual(tv.errors, []);
+        });
+    });
+
+    test('keyboard on a computer: the card and the elements of the page show the focus', async () => {
+        const { page } = session;
+        await goHome(page, server.baseUrl);
+        await waitForCard(page);
+        const image = page.locator('[data-random-card] .randomCard-image');
+        await page.evaluate(() => document.activeElement && document.activeElement.blur());
+        const outline = () => image.evaluate((e) => getComputedStyle(e).outlineStyle);
+        // Keyboard focus (focus-visible): Tab from the previous library card.
+        await page.locator('.itemsContainer:has(> [data-random-card]) > .card:not([data-random-card]) .cardImageContainer').last().focus();
+        // (the title of the library card is a link too)
+        for (let i = 0; i < 4 && !(await image.evaluate((e) => e === document.activeElement)); i++) {
+            await page.keyboard.press('Tab');
+        }
+        assert.equal(await image.evaluate((e) => e === document.activeElement), true);
+        assert.notEqual(await outline(), 'none');
+        await page.keyboard.press('Enter');
+        await page.waitForSelector('.randomCardPage');
+        for (const selector of ['.randomCard-back', '.randomCard-tab[data-tab="similar"]']) {
+            await page.locator(selector).focus();
+            await page.keyboard.press('Shift+Tab');
+            await page.keyboard.press('Tab');
+            assert.notEqual(await page.locator(selector).evaluate((e) => getComputedStyle(e).outlineStyle), 'none', selector);
+        }
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.randomCardPage', { state: 'detached' });
+    });
+
+    // ------------------------------------------------------------------ security
+
+    test('security: every endpoint but the client files requires a Jellyfin session', async () => {
+        const anonymous = (method, url, body) => fetch(`${server.baseUrl}${url}`, {
+            method,
+            headers: body ? { 'Content-Type': 'application/json' } : {},
+            body: body ? JSON.stringify(body) : undefined
+        });
+        for (const [method, url, body] of [
+            ['GET', '/RandomCard/Settings'],
+            ['GET', '/RandomCard/CardImage'],
+            ['GET', '/RandomCard/Genres'],
+            ['GET', '/RandomCard/Search?term=Le'],
+            ['POST', '/RandomCard/Suggest', { Mode: 'Random' }],
+            ['GET', '/RandomCard/Library/Summary'],
+            ['POST', '/RandomCard/Library/Analyze']
+        ]) {
+            assert.equal((await anonymous(method, url, body)).status, 401, `${method} ${url}`);
+        }
+        // A forged token is rejected too.
+        const forged = await fetch(`${server.baseUrl}/RandomCard/Genres`, { headers: { Authorization: 'MediaBrowser Token="0123456789abcdef0123456789abcdef"' } });
+        assert.equal(forged.status, 401);
+
+        for (const file of ['ClientScript', 'ClientStyle']) {
+            const response = await anonymous('GET', `/RandomCard/${file}`);
+            assert.equal(response.status, 200);
+            assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+        }
+    });
+
+    test('security: users only get the medias of the libraries they can access, and no administration', async () => {
+        const films = await server.jf.findLibrary('Films');
+        const series = await server.jf.findLibrary('Séries');
+        const userId = await server.jf.createUser('restreint', 'motdepasse');
+        await server.jf.setUserPolicy(userId, { EnableAllFolders: false, EnabledFolders: [films.Id] });
+        const user = new Jellyfin(server.baseUrl);
+        await user.login('restreint', 'motdepasse');
+
+        // Administration is refused to a non administrator.
+        assert.equal((await user.request('GET', '/RandomCard/Library/Summary', undefined, { allowError: true, raw: true })).status, 403);
+        assert.equal((await user.request('POST', '/RandomCard/Library/Analyze', undefined, { allowError: true, raw: true })).status, 403);
+
+        const check = async () => {
+            const genres = (await user.get('/RandomCard/Genres')).map((g) => g.Name);
+            const movieGenres = (await server.jf.get('/RandomCard/Genres?kind=Movie')).map((g) => g.Name);
+            assert.deepEqual(genres, movieGenres, 'only the genres of the accessible library');
+            assert.deepEqual(await user.get('/RandomCard/Genres?kind=Series'), []);
+            assert.deepEqual(await user.get(`/RandomCard/Search?term=${encodeURIComponent('Station')}`), [], 'no series in the search');
+            for (let i = 0; i < 12; i++) {
+                const suggestion = await user.post('/RandomCard/Suggest', { Mode: 'Random', Kind: 'All' });
+                assert.equal(suggestion.Kind, 'Movie', `${suggestion.Name} comes from an inaccessible library`);
+            }
+            const card = await user.get('/RandomCard/CardImage');
+            const item = await user.request('GET', `/Items/${card.ItemId}?userId=${user.userId}`, undefined, { allowError: true, raw: true });
+            assert.equal(item.status, 200, 'the card image is a media of the user');
+            // A liked title of an inaccessible library is unknown.
+            const station = await server.jf.findItem('Station Andromède', 'Series');
+            const similar = await user.request('POST', '/RandomCard/Suggest', { Mode: 'Similar', SeedItemIds: [station.Id] }, { allowError: true, raw: true });
+            assert.equal(similar.status, 400);
+            // Recommendations never come from the other library.
+            const recommended = await user.request('POST', '/RandomCard/Suggest', { Mode: 'Recommended', Kind: 'Series' }, { allowError: true, raw: true });
+            assert.equal(recommended.status, 204);
+        };
+
+        await check();
+        // Same thing when the settings restrict the plugin to some libraries (Jellyfin then skips its own
+        // library filter: the plugin must apply it).
+        await setPluginConfig(server.jf, { IncludedLibraryIds: [films.Id.replace(/-/g, ''), series.Id.replace(/-/g, '')] });
+        await check();
+        await setPluginConfig(server.jf, { IncludedLibraryIds: [series.Id.replace(/-/g, '')] });
+        assert.equal((await user.request('POST', '/RandomCard/Suggest', { Mode: 'Random', Kind: 'All' }, { allowError: true, raw: true })).status, 204);
+        assert.deepEqual(await user.get('/RandomCard/Genres'), []);
+        assert.equal((await user.request('GET', '/RandomCard/CardImage', undefined, { allowError: true, raw: true })).status, 204);
+        // The administrator (who can access the series) still gets them.
+        assert.equal((await server.jf.post('/RandomCard/Suggest', { Mode: 'Random', Kind: 'All' })).Kind, 'Series');
+        await setPluginConfig(server.jf, { IncludedLibraryIds: [] });
+    });
+
+    test('security: oversized and invalid requests are rejected', async () => {
+        const post = (body) => server.jf.request('POST', '/RandomCard/Suggest', body, { allowError: true, raw: true });
+        assert.equal((await post({ Mode: 'Similar', SeedItemIds: Array.from({ length: 51 }, () => crypto.randomUUID()) })).status, 400);
+        assert.equal((await post({ Mode: 'Random', ExcludeItemIds: Array.from({ length: 1001 }, () => crypto.randomUUID()) })).status, 400);
+        assert.equal((await post({ Mode: 'Genres', Genres: Array.from({ length: 101 }, (_, i) => `g${i}`) })).status, 400);
+        assert.equal((await post({ Mode: 'Nope' })).status, 400);
+        const search = await server.jf.request('GET', `/RandomCard/Search?term=${'a'.repeat(5000)}`, undefined, { allowError: true, raw: true });
+        assert.equal(search.status, 200);
+    });
+
+    test('security: names and genres of the medias are displayed as text, never as HTML', async () => {
+        const payloadName = 'Petits Pas <img src=x onerror="window.__rcXss=1">';
+        const payloadGenre = '<svg onload="window.__rcXss=2">';
+        const movie = await server.jf.findItem('Petits Pas', 'Movie');
+        await server.jf.updateItem(movie.Id, { Name: payloadName, Genres: ['Animation', 'Familial', payloadGenre], Overview: '<script>window.__rcXss=3</script>' });
+        // A new user: the plugin cache of the other users is not involved.
+        await server.jf.createUser('curieux', 'motdepasse');
+        const xss = await openSession(browser, server.baseUrl, { user: 'curieux', password: 'motdepasse' });
+        try {
+            const { page } = xss;
+            await waitForCard(page);
+            await openRandomPage(page);
+            await page.locator('.randomCard-genres .emby-checkbox-label', { hasText: payloadGenre }).waitFor();
+            await setGenre(page, payloadGenre, true);
+            await page.click('[data-action="genres"]');
+            const result = await readResult(page);
+            assert.equal(result.title, payloadName);
+            assert.match(result.genres, /<svg onload/);
+
+            await page.click('[data-tab="similar"]');
+            await addSeed(page, 'Petits', payloadName);
+            const state = await page.evaluate(() => ({
+                xss: window.__rcXss,
+                injected: document.querySelectorAll('.randomCardPage img[src="x"], .randomCardPage svg[onload], .randomCardPage script').length
+            }));
+            assert.deepEqual(state, { xss: undefined, injected: 0 });
+            assert.deepEqual(xss.allErrors.filter((e) => /rcXss/.test(e)), []);
+        } finally {
+            await xss.context.close();
+            await server.jf.updateItem(movie.Id, { Name: 'Petits Pas', Genres: ['Animation', 'Familial'], Overview: movie.Overview || '' });
         }
     });
 
